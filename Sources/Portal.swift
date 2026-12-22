@@ -47,7 +47,7 @@ struct CabinetRow:View{
     }
     var subtitle:String{
         if let id=m.workspace,let w=s.toolByID(id){return w.fields.compactMap{m.answers?[$0.id]}.filter{!$0.isEmpty}.joined(separator:"   ")}
-        if m.kind == .expense,let paid=m.paid,let mine=m.cents,paid>mine{return m.person+"  "+(m.settled==true ? s.tr("已结清","Repaid"):s.tr("待收 ","Due ")+money(paid-mine))}
+        if m.kind == .expense,let paid=m.paid,let mine=m.cents,paid>mine{return m.person+"  "+(m.settled==true ? s.tr("已结清","Repaid"):s.tr("待收 ","Due ")+money(m.stillDue))}
         if let due=m.due{return shortDate(due,s.en)}
         if let f=m.file,f.desk.isMedia{
             let marker=f.desk=="reading" && !f.marker.isEmpty ? (s.en ? "Page "+f.marker:"第 "+f.marker+" 页"):f.marker
@@ -56,7 +56,7 @@ struct CabinetRow:View{
         if let state=m.visitState {return state.label(s.en)+"  "+(m.pendingTopic.isEmpty ? m.person:m.pendingTopic)}
         if m.kind == .measure{return (m.measure ?? "")+" "+(m.unit ?? "")}
         if let f=m.file {
-            if f.desk=="closet",let n=f.wears?.count,n>0 {return "\(n)"+s.tr(" 次穿着"," wears")}
+            if f.desk=="closet",let n=f.wears?.count,n>0 {return "\(n)"+s.tr(" 次穿着",n == 1 ? " wear":" wears")}
             if !f.note.isEmpty{return f.note}
             if !f.tag.isEmpty{return f.tag}
             if !f.place.isEmpty{return f.place}

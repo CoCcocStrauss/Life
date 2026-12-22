@@ -8,7 +8,7 @@ struct CollectionIndex:View {
     @State var selected=0
     @State var type=""
     var options:[String]{
-        if room == .wish{return s.en ? ["Open","Considering","Realized","Let go"]:["心愿","考虑中","实现了","放下了"]}
+        if room == .wish{return s.en ? ["Open","Maybe","Done","Let go"]:["心愿","考虑中","实现了","放下了"]}
         if room == .places{return s.en ? ["All","Want to go","Visited"]:["全部","想去","去过"]}
         return s.en ? ["All","Video","Images","Files","Posts"]:["全部","视频","图文","资料","动态"]
     }
@@ -40,6 +40,11 @@ struct CollectionIndex:View {
                         Button(d.title(s.en)){s.openTool(d,create:true)}
                     }
                 }label:{Glyph("plus",17)}.menuStyle(.borderlessButton).frame(width:40).accessibilityLabel(s.tr("新增","Add"))
+            }
+            if room == .clips && selected==0 && find.clean.isEmpty{
+                Button{s.push(.section(.places))}label:{
+                    HStack(spacing:8){Glyph("map",16);Text(s.tr("地点簿","Places"));Spacer();Text(String(s.records(.places).count)).foregroundStyle(Color.sub)}.font(.callout).frame(height:42).contentShape(Rectangle())
+                }
             }
             ScrollView{
                 if items.isEmpty {EmptyMark()}

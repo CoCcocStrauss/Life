@@ -3,16 +3,22 @@ import Foundation
 extension Store {
     func saveFromChat(_ m:Item,_ initial:Dialogue,ask:Bool=false){
         var d=initial
-        d.pending=nil;d.queued=nil;d.undo=nil
+        d.pending=nil;d.queued=nil;d.beforeReview=nil;d.undo=nil;d.meal=nil;d.existingMeal=nil
         if let existing=existing(m) {
             d.source=existing.id
             respond("已经有了，给你翻出来了。","Already here. I found the original.",d,buttons:["read"],reference:existing.id);return
         }
         let tool=m.desk
-        let name=tool?.cn ?? m.kind.title(false)
-        let eng=tool?.english ?? m.kind.title(true)
+        let name=m.kind == .wish ? "心愿单":m.breathing != nil ? "哮喘记录":m.checkInMood != nil ? "心理":m.file?.desk.isMedia==true ? "豆花":tool?.cn ?? m.kind.title(false)
+        let eng=m.kind == .wish ? "Wishlist":m.breathing != nil ? "Asthma":m.checkInMood != nil ? "Mind":m.file?.desk.isMedia==true ? "Douhua":tool?.english ?? m.kind.title(true)
         if ask {
-            d.queued=m;d.topic="captureReview"
+            d.beforeReview=item(m.id)
+            d.queued=m;d.topic="captureReview";d.filingOrigin=d.filingOrigin ?? d.lastMessage
+            if let cents=m.cents,m.kind == .expense,m.paid==nil {
+                let batch=m.supply.map{"   "+tr("库存 ","Stock ")+String($0.count)+(en ? "":$0.unit)} ?? ""
+                let preview=m.text.brief(30)+"   ¥"+money(cents)+batch
+                respond(preview,preview,d,buttons:["yes","no"]);return
+            }
             if m.balance,let paid=m.paid,let share=m.cents {
                 respond("\(m.text)你付了 ¥\(money(paid))，自己这份 ¥\(money(share))。把 \(m.person) 的 ¥\(money(m.outstanding)) 放进待收？","You paid ¥\(money(paid)) for \(m.text). Your share is ¥\(money(share)). Track ¥\(money(m.outstanding)) from \(m.person)?",d,buttons:["yes","no"]);return
             }
@@ -23,7 +29,14 @@ extension Store {
                 let title=m.incomingGift ? "\(m.person) 送你\(m.text)":"你送给 \(m.person) \(m.text)"
                 respond("记下「\(title)」？","Save \(m.text) \(m.incomingGift ? "from":"for") \(m.person)?",d,buttons:["yes","no"]);return
             }
-            let title=m.person.isEmpty || m.text.contains(m.person) ? m.text:m.person+"  "+m.text
+            if m.kind == .measure {
+                if m.reading != nil {
+                    respond(m.readingSummary(false,now:now),m.readingSummary(true,now:now),d,buttons:["yes","no"]);return
+                }
+                let reading=[m.text,m.measure ?? "",m.unit ?? ""].filter{!$0.isEmpty}.joined(separator:"  ")
+                respond(reading,reading,d,buttons:["yes","no"]);return
+            }
+            let title=m.person.isEmpty || m.text.contains(m.attendeeLabel) ? m.text:m.attendeeLabel+"  "+m.text
             if let state=m.visitState,state != .met {
                 let note=m.pendingTopic.isEmpty ? m.text:m.pendingTopic
                 let title=note.contains(m.person) ? note:m.person+"  "+note
@@ -41,6 +54,8 @@ extension Store {
         d.source=m.id;d.scope=m.kind;d.undo=Correction(original:old,saved:m);d.topic="record"
         var cn="放进\(name)了。",english="Saved in \(eng)."
         switch m.file?.desk {
+        case "expense":
+            if let cents=m.cents {cn="\(m.text)，¥\(money(cents))。";english="\(m.text), ¥\(money(cents))."}
         case "visit":
             if old?.pendingTopic != m.pendingTopic && !m.pendingTopic.isEmpty {
                 cn="放在和\(m.person)见面要聊的事里了。";english="I’ve saved that for your next conversation with \(m.person).";break
@@ -68,15 +83,32 @@ extension Store {
         case "lesson":cn="记下了，下次提到这件事我再翻出来。"
         default:break
         }
-        respond(cn,english,d,buttons:["read","undo"],reference:m.id)
+        respond(cn,english,d,buttons:["read","undo"],reference:m.id,filed:[m.id],compact:m.visitState == .met)
     }
 
     func lifeRequest(_ raw:String,_ q:String,_ action:String?,_ d:inout Dialogue)->Bool {
-        if let m=d.queued {
+        if var m=d.queued {
             d.queued=nil
-            if action=="yes" || ["对","对的","好","好的","就这样","行","嗯","嗯嗯","确认","可以","记吧","是","yes","ok","okay"].contains(q){
-                saveFromChat(m,d);return true
+            if action=="yes" || (m.reading != nil && ["是的","没错","是啊","对呀","对啊","没问题","是这样"].contains(q)) || (m.visitState == .met && MeetupWords.affirmative(q)) || ["对","对的","好","好的","就这样","行","嗯","嗯嗯","确认","可以","记吧","是","yes","ok","okay"].contains(q){
+                if d.topic=="captureReview" && (m.reading != nil || m.breathing != nil || m.file?.desk.isMedia==true || m.visitState == .met) {
+                    let live=m.breathing==nil ? item(m.id):breathDay(m.date)
+                    if live != d.beforeReview {
+                        d.beforeReview=nil
+                        respond("刚才这条有变化，你再看一下。","That entry changed. Please review it again.",d,reference:live?.id)
+                        return true
+                    }
+                }
+                d.beforeReview=nil
+                if (d.topic=="priceFix" || d.topic=="visitBill"),let saved=d.undo?.saved,item(saved.id) != saved {
+                    respond("原记录改过了，先不动。","The original changed. I left it alone.",d)
+                    return true
+                }
+                m.reading?.tentative=false
+                if let visit=d.meal {recordMeal(m,visit:visit,dialogue:d)}
+                else {saveFromChat(m,d)}
+                return true
             }
+            d.beforeReview=nil;d.meal=nil;d.existingMeal=nil;d.filingOrigin=nil
             if action=="no" || ["不要","不","取消","算了","不用","no","cancel"].contains(q){
                 respond("好，不记。","Okay, I’ll leave it.",d);return true
             }
@@ -118,8 +150,17 @@ extension Store {
         }
         if let v=raw.match(#"^(?:打开|看看|看一下|查看|open |show )(?:我的)?(.+?)[。？?]?$"#){
             let key=v[1].speech
+            if let door=ChatDoor.find(key){doorReply(door,from:d);return true}
+            if let tool=activeTools.first(where:{$0.name.folded==key || $0.alias.folded==key && !$0.alias.isEmpty}){
+                panel = .screen(.custom(tool.id));respond(tool.name,tool.name,d);return true
+            }
             let mapping:[String:Panel]=["我":.profile,"说明书":.profile,"profile":.profile,"主线":.tracks,"生活主线":.tracks,"tracks":.tracks,"规则":.rules,"rules":.rules,"封面":.cover,"cover":.cover,"偏好":.settings,"settings":.settings,"推荐":.mix,"申请追踪":.list(.application)]
-            if let target=mapping[key] {panel=target}
+            if ["哮喘","哮喘记录","心理","心情","体重","血糖","asthma","mind","weight","glucose"].contains(key){
+                metricRequest=["体重","weight"].contains(key) ? 0:["血糖","glucose"].contains(key) ? 1:["哮喘","哮喘记录","asthma"].contains(key) ? 2:3
+                panel = .screen(.family("measure"))
+            }
+            else if ["豆花","书影音","douhua","media"].contains(key){panel = .screen(.family("media"))}
+            else if let target=mapping[key] {panel=target}
             else if let room=Kind.rooms.first(where:{$0.title(false)==key || $0.title(true).folded==key || $0.serviceTitle(false)==key || $0.serviceTitle(true).folded==key}) {panel = .section(room)}
             else if let t=Desk.all.first(where:{$0.cn==key || $0.english.folded==key}){openTool(t)}
             else if let name=names.first(where:{$0.folded==key}){panel = .person(name)}
@@ -176,7 +217,7 @@ extension Store {
             var m=Item(kind:.people,text:a+" ↔ "+b,mine:true,person:a)
             m.file=Detail(desk:"edge",peer:b);saveFromChat(m,d,ask:!q.hasPrefix("记"));return true
         }
-        if let v=raw.match(#"^(?:帮我)?(?:记一下|记录|记下)?(今天|昨天|前天)?(?:我)?(?:和|跟)([^，。 ]{1,10}?)(见面了|见了面|吃了饭|吃饭了|去吃了|去吃饭了|喝了咖啡|见面，|见面 |去了|一起去了)(.*)$"#) ?? raw.match(#"^(?:i )?met ([^ ,]+)(.*)()()$"#){
+        if !d.listening,!raw.hasAny(["?","？","吗"]),MeetupWords.past(raw)==nil,let v=raw.match(#"^(?:帮我)?(?:记一下|记录|记下)?(今天|昨天|前天)?(?:我)?(?:和|跟)([^，。 ]{1,10}?)(见面了|见了面|吃了饭|吃饭了|去吃了|去吃饭了|喝了咖啡|见面，|见面 |去了|一起去了)(.*)$"#) ?? raw.match(#"^(?:i )?met ([^ ,]+)(.*)()()$"#){
             let english=v[4].isEmpty && raw.lowercased().contains("met ")
             let name=canon(english ? v[1]:v[2])
             let text=english ? (v[2].clean.isEmpty ? "Met "+name:v[2].clean):v[3]+v[4]
@@ -207,7 +248,16 @@ extension Store {
             saveFromChat(m,d,ask:q.hasPrefix("花了"));return true
         }
         if let v=raw.match(#"^(?:记录|记一下|记)?(血糖|体重|体温|glucose|weight)\s*[：:]?\s*(\d+(?:\.\d+)?)\s*(.*)$"#){
-            let m=Item(kind:.measure,text:v[1],mine:true,measure:v[2],unit:v[3]);saveFromChat(m,d,ask:true);return true
+            let typed=v[3].clean
+            let key=v[1].folded
+            let glucose=["血糖","glucose"].contains(key)
+            let known=glucose ? ["mmol/l","mg/dl"]:["体重","weight"].contains(key) ? ["kg","公斤","千克","斤","lb","lbs"]:["°c","℃","度","°f"]
+            let timing=["空腹","餐后","餐前","睡前","fasting","after meal"].first{typed.lowercased().contains($0)}
+            let unit=timing.map{typed.replacingOccurrences(of:$0,with:"",options:.caseInsensitive).clean} ?? typed
+            guard (unit.isEmpty || known.contains(unit.folded)),let number=Double(v[2]),number.isFinite,number>0 else{
+                respond("数值和单位再告诉我一次？","What were the reading and unit?",d);return true
+            }
+            let m=Item(kind:.measure,text:v[1],mine:true,category:timing,measure:v[2],unit:unit);saveFromChat(m,d,ask:true);return true
         }
         if (q.hasPrefix("想买") || q.hasPrefix("我想买")),quickConversation(raw,q,&d) {return true}
         if let v=raw.match(#"^(?:帮我)?(?:记一下|记录|记下|记住|添加)?(?:我)?(想认识|想买|想学|想体验|想成为|想去|加入衣柜|放进衣柜|我的第一次|经验|心愿|wishlist |i want to buy |i want to meet |wardrobe |lesson )\s*[：:，]?\s*(.+?)[。！!]*$"#),raw.match("[?？]")==nil,!q.hasAny(["要不要","怎么办","还是","推荐","吗","帮我选","但不","不知道"]) {
@@ -224,12 +274,12 @@ extension Store {
                 let value=v[1].clean
                 if value.isEmpty {continue}
                 if t.legacy != nil && ["birthday","gift","location","measure","application","expense"].contains(t.id) {
-                    composeSeed=value;openTool(t,create:true)
+                    chatFormOrigin=d.lastMessage;composeSeed=value;openTool(t,create:true)
                     respond("看看还差什么。","Here’s a draft.",d);return true
                 }
-                if ["visit","want","meet"].contains(t.id){panel = .appointment(nil,value,.idea);respond("好，看看这次约见。","Here’s a meetup draft.",d);return true}
+                if ["visit","want","meet"].contains(t.id){chatFormOrigin=d.lastMessage;panel = .appointment(nil,value,.idea);respond("好，看看这次约见。","Here’s a meetup draft.",d);return true}
                 if t.room == .finance || (t.room == .people && !t.isPerson){
-                    panel = .entry(t.id,nil,value)
+                    chatFormOrigin=d.lastMessage;panel = .entry(t.id,nil,value)
                     respond("还有几个细节，填在这儿就好。","Here’s a draft.",d);return true
                 }
                 var m=Item(kind:t.kind,text:value,mine:true,person:t.isPerson ? canon(value):"")

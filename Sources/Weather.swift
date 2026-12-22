@@ -202,6 +202,6 @@ extension Store {
         let e=match ?? Item(kind:.outfit,text:line,mine:true,temperature:w?.feels,cityName:w?.city?.name)
         if match==nil {add(e);d.undo=Correction(original:nil,saved:e)}
         d.source=e.id;d.scope = .outfit
-        respond(match==nil ? "收进穿搭簿了。":"这套已经在穿搭簿里了。",match==nil ? "Saved to Outfits.":"Already in Outfits.",d,buttons:match==nil ? ["read","undo"]:["read"],reference:e.id)
+        respond(match==nil ? "收进穿搭簿了。":"这套已经在穿搭簿里了。",match==nil ? "Saved to Outfits.":"Already in Outfits.",d,buttons:match==nil ? ["read","undo"]:["read"],reference:e.id,filed:match==nil ? [e.id]:[])
     }
 }

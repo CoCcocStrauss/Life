@@ -29,7 +29,7 @@ struct Desk:Identifiable {
         row(.wish,"buy,想买,To buy,bag|try,想体验,To try,ticket|learn,想学,To learn,book|fulfilled,实现了,Realized,checkmark.circle|dream,想成为,Someday,sparkles|released,放下了,Let go,leaf")
         row(.clips,"video,视频,Videos,play.rectangle|link,图文,Links,photo.on.rectangle|material,资料,Resources,doc.text|board,灵感板,Moodboard,rectangle.split.2x2|saved,动态收藏,Bookmarks,bookmark,chat")
         row(.care,"activity,运动,Exercise,figure.walk|measure,指标,Metrics,waveform.path.ecg,measure|symptom,身体感受,Body,heart|doctor,就医,Visits,stethoscope|report,报告,Reports,doc.richtext|mood,心情,Mood,face.smiling,mood|therapy,咨询,Therapy,bubble.left|medicine,用药,Medication,pills|watch,观察,Observe,eye|cycle,周期,Cycle,calendar|sleep,睡眠,Sleep,moon")
-        row(.finance,"expense,收支,Payments,creditcard,expense|bill,账单,Bills,creditcard|subscription,订阅,Recurring,repeat|refund,报销,Claims,doc.plaintext|income,收入,Income,banknote|budget,预算,Budget,chart.pie|balances,往来,Balances,arrow.left.arrow.right|loan,借款,Loans,arrow.left.arrow.right")
+        row(.finance,"expense,收支,Payments,creditcard,expense|bill,账单,Bills,creditcard|subscription,订阅,Recurring,repeat|refund,报销,Claims,doc.plaintext|income,收入,Income,banknote|budget,预算,Budget,chart.pie|balances,往来,Balances,arrow.left.arrow.right|loan,借款,Loans,arrow.left.arrow.right|transfer,转账,Transfer,arrow.left.arrow.right")
         row(.places,"go,想去,To go,mappin|went,去过,Visited,flag|food,餐厅,Dining,fork.knife|trip,旅行,Trips,airplane")
         row(.pages,"reading,书,Books,book,note|film,电影,Films,film,note|music,音乐,Music,music.note,note|journal,日记,Journal,book,journal|note,灵感,Ideas,square.and.pencil,note|decision,决定,Decisions,signpost.right|letter,信箱,Letters,envelope|first,第一次,Firsts,sparkle|lesson,经验,Lessons,lightbulb|version,版本回顾,Updates,arrow.triangle.2.circlepath|memory,往事,Memories,clock.arrow.circlepath,memory")
         return items
@@ -69,6 +69,10 @@ struct Detail:Codable,Equatable {
     var intro:Bool?
     var topic:String?
     var discussed:Bool?
+    var sessionBefore:String?
+    var sessionNext:String?
+    var additionalGuests:[String]?
+    var clothingSlot:Int?
 }
 struct WebClip {
     let url:URL
@@ -96,6 +100,8 @@ extension Item {
     var searchKey:String {
         var parts=[text,english ?? "",person,regimen ?? "",measure ?? "",unit ?? ""]
         if let f=file {parts += [f.peer,f.note,f.tag,f.place,f.topic ?? "",f.marker]}
+        if let more=file?.additionalGuests {parts += more}
+        if let review {parts.append(contentsOf:review.past.map(\.note));parts.append(review.by)}
         if let answers {parts.append(contentsOf:answers.values)}
         return parts.joined(separator:" ")
     }
@@ -122,6 +128,10 @@ extension Store {
         }.sorted{$0.date>$1.date}
     }
     func openTool(_ t:Desk,create:Bool=false){
+        if !create && (t.id=="therapy" || t.id=="letter") {push(.desk(t.id));return}
+        if !create && t.id=="mood" {metricRequest=3;push(.screen(.family("measure")));return}
+        if !create && t.id.isMedia {familySelection["media"]=["reading","film","music"].firstIndex(of:t.id);push(.screen(.family("media")));return}
+        if !create && ["visit","want","meet"].contains(t.id){push(.desk("visit"));return}
         if ["visit","want","meet"].contains(t.id){
             push(create ? .appointment(nil,"",.idea):.desk("visit"));return
         }
@@ -140,7 +150,9 @@ extension Store {
         else {push(.desk(t.id))}
     }
     func editRecord(_ m:Item) {
+        if m.file?.desk=="letter" {push(.desk("letter"));return}
         if let key=m.workspace,let w=studio.tools.first(where:{$0.id==key}){push(.screen(.customEntry(w.id,m.id,"")));return}
+        if m.breathing != nil || m.checkInMood != nil || m.file?.desk.isMedia==true {push(.task(m.id));return}
         if m.kind == .expense || m.kind == .location || m.kind == .mood {push(.entry(m.kind.rawValue,m.id,nil));return}
         if let state=m.visitState {push(.appointment(m.id,m.person,state))}
         else if let file=m.file {push(.entry(file.desk,m.id,nil))}
@@ -173,6 +185,9 @@ extension Store {
                     }
                     if other.file?.peer.folded==old.person.folded {other.file?.peer=m.person}
                     if other.kind == .birthday && other.text.folded==old.person.folded {other.text=m.person;other.english=nil}
+                    if let guests=other.file?.additionalGuests {
+                        other.setAttendees([other.person]+guests.map{$0.folded==old.person.folded ? m.person:$0})
+                    }
                     if other.file?.desk=="edge",other.text==b.entries[j].person+" ↔ "+(b.entries[j].file?.peer ?? "") {other.text=other.person+" ↔ "+(other.file?.peer ?? "")}
                     b.entries[j]=other
                 }
@@ -189,13 +204,14 @@ extension Store {
             if m.kind == .birthday {return [m.text]}
             if m.file?.desk=="want" && !m.done || m.file?.intro==true && m.visitState != .met {return []}
             if m.file?.desk=="introduce" {return []}
+            if m.visitState != nil {return m.attendees}
             return [m.person,m.file?.desk=="edge" ? (m.file?.peer ?? ""):""]
         }.filter{!$0.isEmpty && seen.insert($0.folded).inserted}
     }
     func withPerson(_ name:String)->[Item] {
         book.entries.filter {m in
             m.kind == .birthday && m.text.folded==name.folded ||
-            m.kind != .location && (m.person.folded==name.folded || m.file?.peer.folded==name.folded)
+            m.kind != .location && (m.hasPerson(name) || m.file?.peer.folded==name.folded)
         }.sorted{$0.date>$1.date}
     }
     func connections(_ name:String)->[String] {

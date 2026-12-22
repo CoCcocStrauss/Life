@@ -19,3 +19,17 @@ LifeStudio*/
 *.sqlite*
 *.db
 *.csv
+
+# Local Apple builds and personal stores
+*.dSYM/
+*.xcresult/
+*.p8
+*.pem
+*.key
+*.xcconfig
+*.zip
+*.log
+LifeMedia/
+LifeLab061/
+LifeLocalPreview/
+*.sqlite-*/

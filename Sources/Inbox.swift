@@ -12,7 +12,8 @@ struct ImportConversationIntent:AppIntent {
         try await MainActor.run {
             let data=Data(content.utf8)
             let folder=try FileManager.default.url(for:.cachesDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
-            try data.write(to:folder.appendingPathComponent("incoming-master.txt"),options:[.atomic,.completeFileProtection])
+            let personal = UserDefaults.standard.object(forKey: SpaceSelection.key) as? Bool ?? true
+            try data.write(to:folder.appendingPathComponent(personal ? "incoming-master-personal.txt" : "incoming-master.txt"),options:[.atomic,.completeFileProtection])
             NotificationCenter.default.post(name:Notification.Name("LifeIncoming"),object:nil)
         }
         return .result()
@@ -57,9 +58,10 @@ enum ClipText {
 }
 extension Store {
     func incoming(){
+        guard inUse, !storageFailed else { return }
         #if os(iOS)
         guard let folder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask).first else{return}
-        let file=folder.appendingPathComponent("incoming-master.txt")
+        let file=folder.appendingPathComponent(personal ? "incoming-master-personal.txt" : "incoming-master.txt")
         guard let data=try? String(contentsOf:file,encoding:.utf8),!data.isEmpty else{return}
         if !data.contains("\n") && WebClip.parse(data) != nil {
             tab=0;panel = .entry("link",nil,data)

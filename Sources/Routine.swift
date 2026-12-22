@@ -5,6 +5,7 @@ extension Store{
     func recordTransition(_ old:Item,_ m:Item){
         if old.visitState == .date,m.visitState == .date,abs(old.date.timeIntervalSince(m.date))>55 {
             var st=studio
+            if !sameDay(old.date, m.date) { st.checked.removeValue(forKey:"meet"+m.id.uuidString) }
             let first=st.alerts.first{$0.record==m.id && $0.type=="move" && !$0.seen}?.before ?? old.date
             st.alerts.removeAll{$0.record==m.id && $0.type=="move" && !$0.seen}
             if abs(m.date.timeIntervalSince(first))>55 {
@@ -12,7 +13,10 @@ extension Store{
             }
             studio=st
         }else if old.visitState == .date && m.visitState != .date{
-            studio.alerts.removeAll{$0.record==m.id && !$0.seen}
+            var st=studio
+            st.checked.removeValue(forKey:"meet"+m.id.uuidString)
+            st.alerts.removeAll{$0.record==m.id && !$0.seen}
+            studio=st
         }
     }
     func refreshUpdates(){
@@ -74,6 +78,7 @@ extension Store{
             respond("今天的「\(w.name)」里有一条「\(m.text.brief())」。要补两句吗？","You have “\(m.text.brief())” in \(w.name) today. Add a note?",Dialogue(topic:"project",source:m.id),buttons:["read","leave"],reference:m.id)
             return true
         }
+        if checkMoney(at:t){return true}
         let p=st.plan
         guard st.checked["quiet"].map({sameDay($0,t)}) != true,!p.resting(t),active(p.track),t>=p.started else{return false}
         let cal=Calendar.current

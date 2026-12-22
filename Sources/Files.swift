@@ -17,7 +17,11 @@ struct LocalFiles {
     func add(_ data:Data,ext:String="jpg")throws ->String {
         try prepare()
         let key=UUID().uuidString+"."+ext
+        #if os(iOS)
         try data.write(to:url(key)!,options:[.atomic,.completeFileProtection])
+        #else
+        try data.write(to:url(key)!,options:.atomic)
+        #endif
         return key
     }
     func copy(_ source:URL)throws ->String{
@@ -185,6 +189,7 @@ struct RecordEditor:View{
         return Int((v*100).rounded())
     }
     var ready:Bool{
+        if f.desk=="therapy" {return ![editorText,f.sessionBefore ?? "",f.note,f.sessionNext ?? ""].allSatisfy{$0.clean.isEmpty}}
         if shared && (validPrice(paidText) ?? -1)<(cents ?? 0){return false}
         if shared && record.person.clean.isEmpty{return false}
         if tool.isPerson && editorText.clean.isEmpty{return false}
@@ -198,6 +203,13 @@ struct RecordEditor:View{
         VStack(spacing:4) {
             ScrollView{
                 VStack(alignment:.leading,spacing:4){
+                    if f.desk=="therapy" {
+                        PaperRow(s.tr("会谈时间","Session")){PaperDate(date:$record.date)}
+                        PaperTitle(hint:s.tr("主题","Topic"),text:$editorText)
+                        SessionSection(s.tr("想说的","Before"),Binding(get:{f.sessionBefore ?? ""},set:{f.sessionBefore=$0}))
+                        SessionSection(s.tr("谈过的","Session notes"),$f.note)
+                        SessionSection(s.tr("下次继续","Next time"),Binding(get:{f.sessionNext ?? ""},set:{f.sessionNext=$0}))
+                    } else {
                     if tool.room == .clips {clipMode}
                     PaperTitle(hint:tool.isPerson ? s.tr("姓名","Name"):s.tr("内容","Title"),text:$editorText)
                     if let chosen {
@@ -218,6 +230,7 @@ struct RecordEditor:View{
                     if let path=f.attachment {Button(s.tr("查看附件","View file")){preview=s.files.url(path)}}
                     if let attachment {Text(attachment.lastPathComponent).font(.caption)}
                     PaperRow(s.tr("时间","When")){PaperDate(date:$record.date)}
+                    if !s.tracks.isEmpty { TrackField(value:$record.track) }
                     HStack(spacing:8) {
                         if !isNew {IconKey("link",s.tr("来源与关联","Connections"),16){s.push(.screen(.related(record.id)))}}
                         Spacer()
@@ -230,6 +243,7 @@ struct RecordEditor:View{
                         if tool.photos {
                             PhotosPicker(selection:$image,matching:.images){Glyph("photo",17).frame(width:35,height:38)}.accessibilityLabel(s.tr("照片","Photo"))
                         }
+                    }
                     }
                 }.padding(.vertical,4)
             }.frame(maxHeight:.infinity)
@@ -313,6 +327,7 @@ struct RecordEditor:View{
             Toggle(f.desk=="want" ? s.tr("认识了","Met"):f.desk=="borrow" ? s.tr("已归还","Returned"):s.tr("已完成","Done"),isOn:$record.done).toggleStyle(PaperToggle())
         }
         if f.desk=="closet" {
+            ChoiceBar(options:Item.slots(s.en),index:Binding(get:{f.clothingSlot ?? record.garmentSlot},set:{f.clothingSlot=$0}),equalWidth:true)
             let uses=f.wears ?? []
             let today=uses.contains{sameDay($0,s.now)}
             HStack{
@@ -320,7 +335,7 @@ struct RecordEditor:View{
                     Label(s.tr("今天穿了","Wore today"),systemImage:today ? "checkmark.circle.fill":"circle")
                 }
                 Spacer()
-                Text("\(uses.count)"+s.tr(" 次"," wears"))
+                Text("\(uses.count)"+s.tr(" 次",uses.count == 1 ? " wear":" wears"))
                 if let cents,!uses.isEmpty {Text("¥"+money(cents/uses.count)+s.tr("/次"," / wear"))}
             }.font(.system(size:12.5)).frame(height:36)
         }
@@ -393,7 +408,15 @@ struct RecordEditor:View{
         if f.desk=="subscription" || f.desk=="doctor" || f.desk=="trip"{m.due=due ? next:nil;m.renewal=cycle}
         if f.desk=="therapy"{m.privateNote=true}
         if isNew && s.quickSource != nil && tool.room == .care {m.restricted=true}
+        if f.desk.isMedia, var r=m.review {r.status=m.done ? 2:(r.status==2 ? 1:r.status);m.review=r}
+        if f.desk=="expense",let move=record.moneyMove,(move.recovered>0 || move.returned>0),
+            (m.cents != record.cents || m.paid != record.paid){
+            s.error=s.tr("这笔有退款或已收款，金额已锁定。","Payments with refunds or repayments have a fixed amount.");return
+        }
         m.file=detail
+        if m.kind == .expense,record.stockEvents?.isEmpty==false,(record.cents != m.cents || record.text != m.text || record.paid != m.paid){
+            s.error=s.tr("请先撤销这笔库存的变动。","Undo the stock changes first.");return
+        }
         if let existing=s.existing(m){s.error=s.tr("已经有这条了。","Already saved.")+" "+existing.text.brief();return}
         do{
             if let chosen {detail.photo=try s.files.add(chosen)}
@@ -427,5 +450,93 @@ extension Store{
                   let path=files.url(name) else{continue}
             try? FileManager.default.removeItem(at:path)
         }
+    }
+}
+
+extension Item {
+    static func slots(_ en:Bool)->[String]{en ? ["Tops","Bottoms","Shoes"]:["上衣","下装","鞋"]}
+    static func slotFor(_ text:String)->Int{
+        let t=text.lowercased()
+        if t.hasAny(["裤","裙","pants","skirt","jeans","trousers"]){return 1}
+        if t.hasAny(["鞋","靴","shoe","boot","sneaker"]){return 2}
+        return 0
+    }
+    var garmentSlot:Int {min(2,max(0,file?.clothingSlot ?? Self.slotFor(searchKey)))}
+}
+extension Store {
+    func addGarment(name:String,slot:Int,jpeg:Data?)throws->Item?{
+        guard !name.clean.isEmpty || jpeg != nil,(0...2).contains(slot),!storageFailed else{return nil}
+        let photo=try jpeg.map{try files.add($0)}
+        let m=Item(kind:.things,text:name.clean.isEmpty ? Item.slots(false)[slot]:name.clean,english:name.clean.isEmpty ? Item.slots(true)[slot]:nil,date:now,mine:true,file:Detail(desk:"closet",photo:photo,clothingSlot:slot))
+        saveRecord(m)
+        return storageFailed ? nil:m
+    }
+    func toggleWear(_ id:UUID) {
+        guard let piece=item(id),piece.file?.desk=="closet" else{return}
+        let worn=piece.file?.wears?.contains{sameDay($0,now)}==true
+        let today=book.entries.last{$0.kind == .outfit && $0.parts != nil && sameDay($0.date,now)}
+        var ids=(today?.parts ?? []).filter{$0 != id}
+        if !worn {ids.append(id)}
+        if !ids.isEmpty {wear(ids,on:now)}
+        else if let today {book.entries.removeAll{$0.id==today.id}}
+        if worn {update(id){m in m.file?.wears?.removeAll{sameDay($0,self.now)}}}
+    }
+}
+struct NewGarment:View {
+    @EnvironmentObject var s:Store
+    @State var name:String
+    @State private var selected:Int?
+    @State private var image:PhotosPickerItem?
+    @State private var photo:Data?
+    @State private var busy=false
+    @State private var saving=false
+    @FocusState var focus:Bool
+    init(seed:String?){_name=State(initialValue:seed ?? "")}
+    var slot:Int {selected ?? Item.slotFor(name)}
+    var ready:Bool{(!name.clean.isEmpty || photo != nil) && !busy && !saving}
+    var body:some View {
+        let addPhoto=s.tr("加照片","Photo")
+        return ScrollView{
+            VStack(spacing:24){
+                PhotosPicker(selection:$image,matching:.images){
+                    ZStack{
+                        RoundedRectangle(cornerRadius:22).fill(Color.fog)
+                        if busy {ProgressView()}
+                        else if let photo {
+                            #if os(macOS)
+                            if let picture=NSImage(data:photo){Image(nsImage:picture).resizable().scaledToFit()}
+                            #else
+                            if let picture=UIImage(data:photo){Image(uiImage:picture).resizable().scaledToFit()}
+                            #endif
+                        }else{
+                            VStack(spacing:12){
+                                Glyph(["tshirt","figure.walk","shoe"][slot],52,.light)
+                                Label(addPhoto,systemImage:"plus").font(.callout)
+                            }
+                        }
+                    }.frame(width:184,height:202).clipShape(RoundedRectangle(cornerRadius:22))
+                }.accessibilityLabel(s.tr("选择单品照片","Choose garment photo"))
+                TextField(s.tr("单品名","Item name"),text:$name).textFieldStyle(.plain)
+                    .multilineTextAlignment(.center).font(.system(size:19,weight:.medium)).focused($focus).onSubmit{save()}
+                ChoiceBar(options:Item.slots(s.en),index:Binding(get:{slot},set:{selected=$0}),equalWidth:true)
+            }.padding(.top,26)
+        }.portalHeader(icon:"checkmark",label:s.tr("放进衣柜","Add to wardrobe")){save()}
+        .task(id:image){
+            guard let image else{return}
+            busy=true
+            let raw=try? await image.loadTransferable(type:Data.self)
+            guard !Task.isCancelled else{return}
+            busy=false
+            if let raw,let data=LocalFiles.jpeg(raw){photo=data}
+            else{s.error=s.tr("照片没能打开","Unable to open photo")}
+        }
+    }
+    func save(){
+        guard ready else{focus=true;return}
+        saving=true
+        do{
+            if let m=try s.addGarment(name:name,slot:slot,jpeg:photo){s.back();s.didCommit(m,isNew:true)}
+        }catch{s.error=error.localizedDescription}
+        saving=false
     }
 }

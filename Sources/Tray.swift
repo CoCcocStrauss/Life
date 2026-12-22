@@ -4,17 +4,19 @@ import PhotosUI
 struct Tray: View {
     @EnvironmentObject var s:Store
     let p:Panel
+    @AppStorage(SpaceSelection.key) private var personalSpace = true
+    @State private var confirmingSpace = false
     @State private var bodyText = ""
     @State private var person = ""
     @State private var incomingGift=false
     @State private var to:Kind = .note
-    @State private var picked: PhotosPickerItem?
     @State private var draw:UUID?
     @State private var custom = ""
-    @State private var name = ""
-    @State private var chapter = ""
     @State private var time = ""
     @State private var cost = ""
+    @State private var limit = ""
+    @State private var measureNote = ""
+    @State private var elapsed = ""
     @State private var track:UUID?
     @State private var category=""
     @State private var when=Date()
@@ -31,7 +33,7 @@ struct Tray: View {
         case .appointment:s.tr("约见","Meetup")
         case .personAction(let what,_):what=="birthday" ? s.tr("生日","Birthday"):s.tr("礼物往来","Gifts")
         case .section(let room):room.serviceTitle(s.en)
-        case .layout(let room):room?.serviceTitle(s.en) ?? s.tr("门户","Portal")
+        case .layout(let room):room?.serviceTitle(s.en) ?? s.tr("门户","Manage Tools")
         case .desk(let key),.entry(let key,_,_):Desk.named(key).title(s.en)
         case .person(let name):name
         case .viewer:s.tr("收藏","Collection")
@@ -42,8 +44,9 @@ struct Tray: View {
         case .city: s.tr("天气城市","Weather city")
         case .account: s.tr("新账号","New account")
         case .tracks: s.tr("生活主线","Life tracks")
-        case .track: s.tr("主线","Track")
-        case .rules,.rule: s.tr("规则","Rules")
+        case .track(let id): id == nil ? s.tr("新建主线","New track"):s.tr("主线","Track")
+        case .rules: s.tr("规则","Rules")
+        case .rule(let id): id == nil ? s.tr("新增规则","New rule"):s.tr("编辑规则","Edit rule")
         case .reset: s.tr("重新开始","Fresh start")
         case .batch: s.tr("脑内清空","Brain dump")
         case .quick: s.tr("十分钟","10 minutes")
@@ -54,42 +57,66 @@ struct Tray: View {
         case .mail: Kind.mail.title(s.en)
         case .write(let k,_): k == .memory ? s.tr("新动态","Post"):k.title(s.en)
         case .cover: s.tr("封面","Cover")
+        case .list(.expense):Kind.finance.serviceTitle(s.en)
+        case .list(.measure),.list(.mood):Family.name("measure",s.en)
         case .list(let k): k == .task ? s.tr("总览","Overview"):k == .chat ? s.tr("收藏","Saved") : k.title(s.en)
         case .settings: s.tr("偏好","Preferences")
         case .pick: s.tr("替我决定","Pick one")
+        case .knowledge: s.tr("知识库","Knowledge")
+        case .erase: s.tr("清空所有数据","Erase all data")
         case .profile: s.tr("说明书","About me")
         case .split: s.tr("步骤","Steps")
         case .snooze: s.tr("稍后","Later")
-        case .task(let id): s.item(id)?.kind.title(s.en) ?? ""
+        case .task(let id): s.item(id)?.file?.desk.isMedia==true ? s.tr("豆花","Douhua"):s.item(id)?.breathing != nil ? s.tr("哮喘","Asthma"):s.item(id)?.kind.title(s.en) ?? ""
         }
+    }
+    var ownHeader:Bool {
+        if case .task(let id)=p{return s.item(id)?.file?.desk.isMedia==true}
+        return p.hasToolAction
     }
     var body: some View {
         VStack(spacing:0) {
+            if !ownHeader {
             HStack {
                 if p.whole || !s.history.isEmpty {IconKey("chevron.left",s.tr("返回","Back"),14){s.back()}.padding(.leading,-12)}
                 if p.whole {Spacer()}
                 Text(title).lineLimit(1).font(.system(size:15,weight:.semibold))
                 Spacer()
-                if !p.whole || !s.history.isEmpty {IconKey("xmark",s.tr("关闭","Close"),14){s.panel=nil}}
+                if !p.whole || (!s.history.isEmpty && !p.hasToolAction) {IconKey("xmark",s.tr("关闭","Close"),14){s.panel=nil}}
                 else {Color.clear.frame(width:40,height:40)}
             }.padding(.trailing,-11).padding(.top,8).padding(.bottom,6)
+            }
             Group {
                 switch p {
                 case .screen(let dest):Screen(dest:dest)
                 case .appointment(let id,let who,let stage):AppointmentEditor(store:s,id:id,name:who,initial:stage)
                 case .personAction:writer
-                case .section(.people):Friends()
+                case .section(.people):FriendHome()
+                case .section(.finance),.list(.expense):LedgerHome()
+                case .section(.wish):WishesHome()
+                case .section(.things),.list(.location):ItemHome()
+                case .list(.application):ApplicationsHome()
+                case .list(.measure):MetricsHome()
+                case .list(.mood):MetricsHome(start:3)
+                case .list(.journal):DiaryHome()
+                case .desk("decision"):DecisionHome()
+                case .desk("trip"):TripHome()
+                case .desk("letter"):LetterHome()
+                case .desk("lesson"):LessonHome()
+                case .desk("therapy"):CounselingHome()
                 case .section(let k) where [.wish,.places,.clips].contains(k):CollectionIndex(room:k)
                 case .list(.gift):Cabinet(room:.people,tool:Desk.named("gift"))
                 case .section(let room):Cabinet(room:room)
+                case .desk("profile"):Friends()
                 case .desk("visit"):MeetupList()
                 case .layout(let room):Arrange(room:room)
                 case .desk("map"):CircleMap()
                 case .desk(let key):Cabinet(room:Desk.named(key).room,tool:Desk.named(key))
                 case .person(let name):PersonView(name:name)
                 case .viewer(let id):if let m=s.item(id){SavedView(record:m)}
+                case .entry("closet",nil,let seed):NewGarment(seed:seed)
                 case .entry(let key,let id,let seed):RecordEditor(tool:Desk.named(key),original:s.item(id),prefill:seed,en:s.en)
-                case .cover: covers
+                case .cover: CoverEditor(book:s.book)
                 case .list(.task): DayPlan()
                 case .list(let k) where [.expense,.meet,.birthday,.location,.application,.measure].contains(k): ToolList(kind:k)
                 case .list(let k): list(k)
@@ -100,9 +127,11 @@ struct Tray: View {
                 case .city: CityEditor()
                 case .account: NewAccount()
                 case .tracks: TrackList()
-                case .track(let id): TrackEditor(id:id)
+                case .track(let id):
+                    if let track=s.track(id){TrackHome(track:track)}
+                    else{TrackEditor(id:nil)}
                 case .rules: RuleList()
-                case .rule(let id): if let r=s.rules.first(where:{$0.id==id}) {RuleEdit(rule:r)}
+                case .rule(let id): RuleEdit(original:s.rules.first(where:{$0.id==id}),en:s.en,track:s.parentTrack)
                 case .quick: ShortList()
                 case .reset: reset
                 case .batch: batch
@@ -115,9 +144,14 @@ struct Tray: View {
                 case .pick: picker
                 case .snooze: snooze
                 case .settings: settings
-                case .profile: profile
+                case .knowledge: KnowledgeHome()
+                case .erase: EraseHome()
+                case .profile: PersonalGuide(book:s.book)
                 case .task(let id):
-                    if let m=s.item(id),let key=m.workspace,let w=s.toolByID(key){CustomEditor(tool:w,entry:m,seed:"")}
+                    if let m=s.item(id),m.breathing != nil {BreathingPage(initial:m.date)}
+                    else if let m=s.item(id),m.checkInMood != nil {MindPage(original:m)}
+                    else if let m=s.item(id),m.file?.desk.isMedia==true {MediaHome(initial:m)}
+                    else if let m=s.item(id),let key=m.workspace,let w=s.toolByID(key){CustomEditor(tool:w,entry:m,seed:"")}
                     else if let m=s.item(id),let state=m.visitState {AppointmentEditor(store:s,id:id,name:m.person,initial:state)}
                     else if let m=s.item(id),let desk=m.desk {
                         if m.kind == .clips {SavedView(record:m)}
@@ -127,6 +161,7 @@ struct Tray: View {
                 }
             }
         }
+        .environment(\.portalTitle,ownHeader ? title:"")
         .padding(.horizontal,p.whole ? 23:19).padding(.bottom,p.whole ? 12:22)
         .frame(maxWidth:.infinity,maxHeight:p.whole ? .infinity:nil,alignment:.top)
         .background(p.whole ? Color.white:Color.clear)
@@ -149,11 +184,11 @@ struct Tray: View {
             if case .write(let k,_) = p {to=k;if !s.composeSeed.isEmpty {bodyText=s.composeSeed;s.composeSeed=""};if k == .application {track=s.live.first{$0.icon=="briefcase"}?.id}}
             if case .task(let id) = p,let m = s.item(id) {
                 incomingGift=m.incomingGift
+                measureNote=m.reading?.note ?? "";elapsed=m.reading?.afterMinutes.map(String.init) ?? ""
                 publisher=m.publisher;stage=m.stage ?? 0;number=m.temperature.map{String($0)} ?? m.measure ?? "";unit=m.unit ?? ""
-                track=m.track;category=m.category ?? "";when=m.day ?? s.now;scheduled=m.day != nil;effort=m.effort
+                track=m.track;category=m.category ?? "";when=m.kind == .measure ? m.date:m.day ?? s.now;scheduled=m.day != nil;effort=m.effort;limit=m.taskBudget.map(money) ?? ""
                 bodyText = m.display(s.en);time = m.time;person = m.cityName ?? m.person;cost = m.cents.map(money) ?? ""
             }
-            if p == .profile {name=s.book.name;chapter=s.book.chapter;bodyText=s.book.about}
             if p == .pick { pickNext() }
         }
     }
@@ -178,43 +213,21 @@ struct Tray: View {
                 .background(enabled ? Color.ink:Color.fog,in:Circle())
         }.disabled(!enabled).accessibilityLabel(s.tr("确认","Confirm"))
     }
-    var covers:some View {
-        VStack(spacing:12) {
-            ForEach(0..<(s.book.photo == nil ? 3:4),id:\.self){ style in
-                Button {
-                    s.book.cover = style;s.panel=nil
-                } label:{
-                    CoverArt(style:style,photo:s.book.photo).frame(height:51)
-                        .clipShape(RoundedRectangle(cornerRadius:11))
-                        .overlay(RoundedRectangle(cornerRadius:11).stroke(style == s.book.cover ? Color.ink:Color.rule,lineWidth:style == s.book.cover ? 1.5:1))
-                        .overlay(alignment:.trailing) {
-                            if style == s.book.cover { Glyph("checkmark.circle.fill",16).background(.white,in:Circle()).padding(10) }
-                        }.contentShape(Rectangle())
-                }.accessibilityLabel((s.en ? ["Plain","Tide","Ridge","Photo"] : ["留白","潮汐","山岭","照片"])[style])
-            }
-            PhotosPicker(selection:$picked,matching:.images){
-                Glyph("photo.on.rectangle.angled",19).frame(width:50,height:40)
-            }.accessibilityLabel(s.tr("选择照片","Choose photo"))
-                .onChange(of:picked){_,v in
-                    Task {
-                        if let data = try? await v?.loadTransferable(type:Data.self), !data.isEmpty, data.count < 16_000_000 {
-                            s.book.photo = data;s.book.cover=3;s.panel=nil
-                        } else if v != nil {s.error=s.tr("照片无法载入","Couldn’t load photo")}
-                    }
-                }
-            if s.book.photo != nil {
-                IconKey("trash",s.tr("移除照片","Remove photo")) {
-                    if s.book.cover == 3 {s.book.cover=0}
-                    s.book.photo=nil
-                }
-            }
-        }
-    }
     var settings:some View {
         VStack(spacing:0){
+            row("externaldrive", s.personal ? s.tr("个人空间","Personal space") : s.tr("示例空间","Demo space"), "arrow.left.arrow.right") {
+                confirmingSpace = true
+            }
+            .confirmationDialog(s.tr("两个空间的记录分开保存。","Records stay in their own space."), isPresented:$confirmingSpace, titleVisibility:.visible) {
+                Button(s.personal ? s.tr("切换到示例","Switch to demo") : s.tr("切换到个人空间","Switch to personal")) {
+                    s.leaveSpace()
+                    personalSpace = !s.personal
+                }
+                Button(s.tr("取消","Cancel"),role:.cancel) {}
+            }
             row("hand.tap",s.tr("互动偏好","Interactions")){s.push(.screen(.preferences))}
             row("bubble.left","Master"){s.push(.local)}
-            row("globe",s.en ? "中文" : "English","arrow.left.arrow.right"){s.book.en.toggle();s.renewRules();s.panel=nil}
+            row("globe",s.tr("切换至英文","Switch to Chinese"),"arrow.left.arrow.right"){s.book.en.toggle();s.renewRules();s.panel=nil}
             row("slider.horizontal.3",s.tr("推荐与账号","Feed & accounts")){s.push(.mix)}
             row("bolt",s.tr("低电量","Low power"),s.book.quiet ? "checkmark.circle.fill":"circle"){s.book.quiet.toggle()}
             row("rectangle.compress.vertical",s.tr("收起待办","Compact tasks"),s.book.small ? "checkmark.circle.fill":"circle"){s.book.small.toggle()}
@@ -225,14 +238,6 @@ struct Tray: View {
                     s.book=b
                 }
             }
-        }
-    }
-    var profile:some View {
-        VStack(spacing:10) {
-            field(s.tr("昵称","Name"),$name)
-            field(s.tr("当前章节","Chapter"),$chapter)
-            field(s.tr("关于我","About me"),$bodyText,lines:6)
-            accept {s.book.name=name;s.book.chapter=chapter;s.book.about=bodyText;s.panel=nil}
         }
     }
     var snooze:some View {
@@ -315,15 +320,19 @@ struct Tray: View {
         s.scope=later ? 1:0;s.planDate=s.now;s.panel = .list(.task)
     }
     @ViewBuilder func post(_ id:UUID)->some View {
-        if let m=s.item(id) {ThreadView(original:s.resolved(m))}
+        if let m=s.item(id),s.visible(m) {ThreadView(original:s.resolved(m))}
     }
     func valid(_ k:Kind)->Bool {
         if trimmed.isEmpty {return false}
         if k == .gift {return cost.isEmpty || price != nil}
         if k == .expense {return price != nil}
         if k == .outfit && !number.isEmpty {return Int(number) != nil}
-        if k == .measure {return Double(number.replacingOccurrences(of:",",with:"."))?.isFinite == true}
+        if k == .measure {
+            if category=="after" && !elapsed.clean.isEmpty && !(1...1440).contains(Int(elapsed.clean) ?? 0){return false}
+            return Double(number.replacingOccurrences(of:",",with:"."))?.isFinite == true
+        }
         if [.meet,.location].contains(k) {return !person.trimmingCharacters(in:.whitespaces).isEmpty}
+        if k == .task && !limit.clean.isEmpty && validPrice(limit)==nil {return false}
         if k == .task && scheduled && s.active(track) && !time.isEmpty {
             return time.range(of:"^([01]?[0-9]|2[0-3]):[0-5][0-9]$",options:.regularExpression) != nil
         }
@@ -336,13 +345,25 @@ struct Tray: View {
         if m.kind == .gift {m.received=incomingGift;m.date=when;m.person=s.canon(person)}
         if m.kind == .birthday {m.planned=when;m.text=s.canon(m.text)}
         if m.kind == .expense || m.kind == .measure {m.date=when}
-        if m.kind == .measure {m.measure=number;m.unit=unit}
+        if m.kind == .measure {
+            m.measure=number;m.unit=unit
+            if m.numericMetric(0) || m.numericMetric(1) {
+                m.category=m.numericMetric(0) ? nil:ReadingLexicon.category(category)
+                var detail=m.reading ?? ReadingDetail()
+                detail.note=measureNote.clean;detail.afterMinutes=m.category=="after" ? Int(elapsed.clean):nil
+                detail.abbreviation=nil;detail.tentative=false;detail.suppliedTime=true
+                m.reading=detail
+                let t=Calendar.current.dateComponents([.hour,.minute],from:when)
+                m.time=clockLabel(60*(t.hour ?? 0)+(t.minute ?? 0))
+            }
+        }
         if m.kind == .application {m.stage=stage}
         if m.kind == .outfit {m.cityName=person;m.temperature=Int(number)}
         if m.kind == .memory {m.publisher=publisher}
         if m.kind == .task {
             let set=scheduled && (s.active(track) || m.done)
             m.unscheduled = !set;m.planned=set ? when:nil;m.time=set ? time:""
+            m.taskBudget=validPrice(limit)
             m.effort=effort;m.category=category.trimmingCharacters(in:.whitespacesAndNewlines)
         }
     }
@@ -375,6 +396,7 @@ struct Tray: View {
                     ForEach([5,10,15,25,45,60,90],id:\.self){n in Button("\(n) min"){effort=n}}
                 } label:{Text(effort.map{"\($0) min"} ?? s.tr("预计","Length"))}.menuStyle(.borderlessButton).frame(width:82)
             }
+            if case .task = p {PaperField(s.tr("预算  ¥","Budget  ¥"),$limit)}
             HStack(spacing:10) {
                 Button {scheduled.toggle()} label:{
                     Glyph(scheduled ? "calendar":"tray",17).frame(width:32,height:38)
@@ -395,6 +417,20 @@ struct Tray: View {
             PaperField(s.tr("数值","Value"),$number)
             PaperField(s.tr("单位","Unit"),$unit)
             PaperRow(s.tr("测量时间","Measured")){PaperDate(date:$when)}
+            if case .task(let id)=p,let row=s.item(id),row.numericMetric(0) || row.numericMetric(1) {
+                if row.numericMetric(1) {
+                    PaperRow(s.tr("时段","Context")){
+                        Menu{
+                            ForEach(["","before","after","fasting","bed"],id:\.self){v in
+                                Button(v.isEmpty ? s.tr("未标注","General"):ReadingLexicon.phaseTitle(v,en:s.en)){category=v}
+                            }
+                        }label:{Text(category.isEmpty ? s.tr("未标注","General"):ReadingLexicon.phaseTitle(category,en:s.en))}
+                            .menuStyle(.borderlessButton).fixedSize()
+                    }
+                    if ReadingLexicon.category(category)=="after" {PaperField(s.tr("餐后分钟","Minutes after"),$elapsed)}
+                }
+                PaperField(s.tr("备注","Note"),$measureNote)
+            }
         case .application:
             ToolModes(titles:(0..<5).map{Item(kind:.application,text:"",stage:$0).stageName(s.en)},choice:$stage)
         case .gift:giftFields
@@ -563,5 +599,158 @@ struct Tray: View {
                 }
             } else { EmptyMark() }
         }
+    }
+}
+
+struct CoverEditor:View {
+    @EnvironmentObject var s:Store
+    @State private var draft:CoverStyle
+    @State private var photo:Data?
+    @State private var usePhoto:Bool
+    @State private var picked:PhotosPickerItem?
+    @State private var selected:UUID?
+    @State private var characters=""
+    @State private var loading=false
+    @FocusState private var typing:Bool
+    private let quick=["🍒","🎧","🌙","🐈‍⬛","🪐","🍊","🫧","🦋","🪼","🪩","🥐","🌷","🍀","🧃","🎀","🐚"]
+    init(book:Book) {
+        _draft=State(initialValue:book.design)
+        _photo=State(initialValue:book.photo)
+        _usePhoto=State(initialValue:book.cover==3 && book.photo != nil)
+    }
+    var stickerArea:some View {
+        GeometryReader{geo in
+            ZStack{
+                CoverBackground(tint:draft.tint,photo:usePhoto ? photo:nil)
+                    .contentShape(Rectangle()).onTapGesture{selected=nil;typing=false}
+                ForEach($draft.stickers){$mark in
+                    StickerMark(mark:mark,selected:mark.id==selected)
+                        .contentShape(Rectangle()).onTapGesture{selected=mark.id;typing=false}
+                        .gesture(DragGesture(minimumDistance:2,coordinateSpace:.named("poster")).onChanged{v in
+                            selected=mark.id
+                            mark.move(to:v.location,in:geo.size)
+                        })
+                        .position(mark.point(in:geo.size))
+                }
+                MasterStrip(expanded:.constant(false)).allowsHitTesting(false)
+            }.coordinateSpace(name:"poster")
+        }.frame(height:98)
+    }
+    var preview:some View {
+        let palette=ChatPalette(tint:draft.tint)
+        return VStack(spacing:0) {
+            stickerArea
+            if !typing {
+                VStack(spacing:7) {
+                    Bubble(entry:Item(kind:.chat,text:"早呀",english:"Morning!",mine:true))
+                    Bubble(entry:Item(kind:.chat,text:"早，睡得怎么样？",english:"Morning! How did you sleep?"))
+                }.padding(.horizontal,16).padding(.bottom,14)
+                    .environment(\.chatColors,palette).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }.background(palette.page).clipShape(RoundedRectangle(cornerRadius:16))
+            .overlay(RoundedRectangle(cornerRadius:16).strokeBorder(palette.plain ? Color.rule:Color.clear,lineWidth:0.6).allowsHitTesting(false))
+    }
+    var colors:some View{
+        HStack(spacing:0){
+            ForEach(CoverStyle.options,id:\.self){n in
+                Button {draft.tint=n;usePhoto=false}label:{
+                    Circle().fill(CoverStyle.color(n)).frame(width:28,height:28)
+                        .overlay(Circle().strokeBorder(Color.black.opacity(0.10),lineWidth:0.7))
+                        .overlay{if !usePhoto && draft.tint==n {Glyph("checkmark",13,.semibold).foregroundStyle(n==0x24252a ? .white:Color.ink)}}
+                        .frame(maxWidth:.infinity,minHeight:42)
+                }.accessibilityLabel("#"+String(n,radix:16))
+            }
+            ColorPicker(s.tr("自选颜色","Color"),selection:Binding(get:{CoverStyle.color(draft.tint)},set:{draft.tint=CoverStyle.code($0);usePhoto=false}),supportsOpacity:false)
+                .labelsHidden()
+                #if os(macOS)
+                .controlSize(.small).fixedSize().padding(.leading,3)
+                #else
+                .frame(width:33)
+                #endif
+        }
+    }
+    var stickers:some View{
+        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:0),count:8),spacing:6) {
+            ForEach(quick,id:\.self){emoji in
+                Button{selected=draft.append(emoji)}label:{
+                    Text(emoji).font(.system(size:24)).frame(maxWidth:.infinity,minHeight:41)
+                }
+            }
+        }
+    }
+    var body:some View{
+        VStack(spacing:4) {
+            preview.padding(.top,6)
+            HStack(spacing:9){
+                if let index=draft.stickers.firstIndex(where:{$0.id==selected}){
+                    Glyph("textformat.size",14)
+                    let id=draft.stickers[index].id
+                    Slider(value:Binding(get:{draft.stickers.first(where:{$0.id==id})?.size ?? 32},set:{value in
+                        if let i=draft.stickers.firstIndex(where:{$0.id==id}){draft.stickers[i].size=value}
+                    }),in:18...52,step:2)
+                        .accessibilityLabel(s.tr("大小","Size"))
+                    IconKey("rotate.right",s.tr("旋转","Rotate"),16){
+                        draft.stickers[index].angle=(draft.stickers[index].angle+15).truncatingRemainder(dividingBy:360)
+                    }
+                    IconKey("trash",s.tr("移除贴纸","Delete sticker"),16){
+                        selected=nil;draft.stickers.remove(at:index)
+                    }
+                } else {
+                    Spacer()
+                    if !draft.stickers.isEmpty {
+                        IconKey("arrow.uturn.backward",s.tr("移除最后一枚","Remove last")){_ = draft.stickers.popLast()}
+                    }
+                }
+            }.frame(height:46)
+            ScrollView {
+                VStack(alignment:.leading,spacing:14) {
+                    colors
+                    HStack(spacing:12){
+                        let photoTitle=s.tr("照片","Photo")
+                        PhotosPicker(selection:$picked,matching:.images){
+                            Label(photoTitle,systemImage:"photo").font(.system(size:13.5))
+                        }
+                        if loading {ProgressView().controlSize(.small)}
+                        Spacer()
+                        if photo != nil{
+                            Button{usePhoto.toggle()}label:{Glyph(usePhoto ? "checkmark.circle.fill":"circle",19).frame(width:35,height:40)}
+                                .accessibilityLabel(s.tr("使用照片","Use photo"))
+                            IconKey("trash",s.tr("移除照片","Remove photo"),15){usePhoto=false;photo=nil;picked=nil}
+                        }
+                    }.frame(minHeight:44)
+                    stickers.padding(.top,6)
+                    HStack(spacing:10){
+                        Glyph("face.smiling",16)
+                        TextField(s.tr("其他表情","More emoji"),text:$characters).textFieldStyle(.plain).focused($typing).onSubmit{insert()}
+                        IconKey("plus",s.tr("添加","Add"),15){insert()}.disabled(CoverStyle.emoji(characters).isEmpty)
+                    }.padding(.leading,14).background(Color.fog,in:Capsule())
+                }
+            }
+            HStack{
+                IconKey("arrow.counterclockwise",s.tr("留白","Plain"),16){draft=CoverStyle();usePhoto=false;selected=nil}
+                Spacer()
+                PaperCheck(ready:!loading){
+                    var book=s.book
+                    book.canvas=draft;book.photo=photo
+                    book.cover=usePhoto ? 3:(draft==CoverStyle() ? 0:4)
+                    s.book=book;s.back()
+                }
+            }
+        }.task(id:picked){
+            guard let picked else{loading=false;return}
+            loading=true
+            do {
+                let original=try await picked.loadTransferable(type:Data.self)
+                guard !Task.isCancelled else{return}
+                if let original,let jpg=LocalFiles.jpeg(original){
+                    photo=jpg;usePhoto=true
+                }else{s.error=s.tr("无法读取照片","Couldn’t open this photo")}
+            }catch{if !Task.isCancelled {s.error=error.localizedDescription}}
+            if !Task.isCancelled {loading=false}
+        }
+    }
+    func insert(){
+        for symbol in CoverStyle.emoji(characters).prefix(12){selected=draft.append(symbol)}
+        characters="";typing=false
     }
 }

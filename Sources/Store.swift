@@ -46,7 +46,7 @@ enum Kind: String, Codable, CaseIterable, Identifiable {
         case .meet: en ? "Next time":"下次见"
         case .location: en ? "Where":"东西在哪"
         case .application: en ? "Applications":"申请追踪"
-        case .measure: en ? "Measures":"指标本"
+        case .measure: en ? "Metrics":"指标本"
         case .boundary: en ? "Rules":"规则"
         case .focus: en ? "Focus" : "专注"
         }
@@ -73,12 +73,14 @@ struct Item: Identifiable, Codable, Equatable {
     var unscheduled:Bool?
     var completed:Date?
     var effort:Int?
+    var taskBudget:Int? // planned amount in cents, separate from ledger entries
     var special:String?
     var trackLabel:String?
     var replyTo:UUID?
     var publisher:String?
     var stage:Int?
     var measure:String?
+    var reading:ReadingDetail?
     var unit:String?
     var reference:UUID?
     var temperature:Int?
@@ -95,7 +97,27 @@ struct Item: Identifiable, Codable, Equatable {
     var due:Date?
     var renewal:Int?
     var tied:[UUID]?
+    var ignoredMeetups:[UUID]?
     var privateNote:Bool?
+    var receipt:ChatReceipt?
+    var foldedStatus:Bool?
+    var previewOrigin:UUID?
+    var doorID:String?
+    var handledBy:String?
+    var report:AtlasPlan?
+    var resultCount:Int?
+    var breathing:BreathLog?
+    var checkInMood:MoodLog?
+    var review:WorkReview?
+    var moneyMove:MoneyMove?
+    var milestones:[Milestone]?
+    var parts:[UUID]?
+    var releasedAt:Date?
+    var options:[OptionNotes]?
+    var stockCount:Int?
+    var inventoryEnabled:Bool?
+    var stockEvents:[SupplyEvent]?
+    var threshold:Int?
     func display(_ en: Bool) -> String { en ? english ?? text : text }
 }
 struct Session: Codable {
@@ -110,7 +132,9 @@ struct Book: Codable {
     var name = ""
     var chapter = ""
     var about = ""
+    var manual:GuideNotes?
     var cover = 0
+    var canvas:CoverStyle?
     var photo: Data?
     var small = false
     var quiet = false
@@ -120,6 +144,7 @@ struct Book: Codable {
     var checkedTask: UUID?
     var entries = [Item]()
     var views = [Extraction]()
+    var atlasBookmarks:[AtlasBookmark]?
     var stepIDs = [UUID: [String]]()
     var tracks:[Track]?
     var rules:[Boundary]?
@@ -133,6 +158,8 @@ struct Book: Codable {
     var forecast:Weather?
     var cold:Bool?
     var modelOff:Bool?
+    var cloudOptIn:Bool?
+    var automaticFiling:Bool?
     var groupOrder:[Int]?
     var doorOrder:[Kind]?
     var shortcuts:[String:[String]]?
@@ -140,10 +167,24 @@ struct Book: Codable {
     var showChat:Bool?
     var frequency:Int?
     var lastHello:Date?
+    var library:KnowledgeBase?
+    var readingTerms:[String:String]?
     var surfaced:[UUID]?
     var avoid:[String]?
     var snoozeUntil:Date?
     var studio:WorkspaceState?
+    static func personal() -> Book {
+        var b = Book()
+        b.tracks = []
+        b.rules = Boundary.defaults
+        b.voices = ["master": Voice(followed: true)]
+        b.studio = WorkspaceState()
+        var open = Extraction(.task)
+        open.status = 1
+        open.seedName = 1
+        b.views = [open]
+        return b
+    }
     static func sample() -> Book {
         var b = Book()
         let now = Date()
@@ -188,7 +229,7 @@ struct Book: Codable {
         b.studio=WorkspaceState()
         b.entries += [
             Item(kind:.note,text:"长日将尽",english:"The Remains of the Day",date:earlier(2),file:Detail(desk:"reading",marker:"92")),
-            Item(kind:.note,text:"海街日记",english:"Our Little Sister",date:earlier(4),person:"阿宁",file:Detail(desk:"film")),
+            Item(kind:.note,text:"海街日记",english:"Our Little Sister",date:earlier(4),done:true,person:"阿宁",file:Detail(desk:"film",note:"还想再看一遍夏天的镰仓。"),review:WorkReview(by:"是枝裕和   2015",status:2,stars:4)),
             Item(kind:.finance,text:"音乐会员",english:"Music",date:earlier(18),cents:1800,file:Detail(desk:"subscription"),due:earlier(-1),renewal:1),
             Item(kind:.finance,text:"餐饮",english:"Dining",date:now,cents:140000,file:Detail(desk:"budget")),
             Item(kind:.expense,text:"晚饭",english:"Dinner",date:now,person:"阿宁",cents:8400,file:Detail(desk:"expense",tag:"餐饮"),paid:16800,settled:false),
@@ -196,6 +237,7 @@ struct Book: Codable {
             Item(kind:.location,text:"护照",english:"Passport",date:earlier(6),person:"书桌第二格"),
             Item(kind:.care,text:"散步",english:"Walk",date:earlier(2),file:Detail(desk:"activity"))
         ]
+        b.entries += portalExamples(now)
         let samplePeople=[("Lin",0),("阿宁",1),("Jo",1),("Mia",2)]
         for (name,level) in samplePeople {
             b.entries.append(Item(kind:.people,text:name,date:earlier(41),person:name,file:Detail(desk:"profile",closeness:level)))
@@ -214,17 +256,40 @@ struct Book: Codable {
 }
 
 @MainActor final class Store: ObservableObject {
-    @Published var book: Book { didSet { save() } }
+    @Published var book: Book { didSet { save();scheduleKnowledge() } }
+    @Published var eraseReport:String?
+    @Published var knowledgeBusy=false
+    @Published var knowledgeMessage=""
+    var knowledgeClient:any KnowledgeService=PublicSearch()
+    var knowledgeDelay:Task<Void,Never>?
+    var knowledgeJob:Task<Void,Never>?
+    var knowledgeToken:UUID?
+    var knowledgeActive=false
     @Published var tab = 0
     @Published var feedMode=0
     var readingPosition=[Int:UUID]()
     @Published var selected: UUID?
     @Published var arriving:UUID?
-    @Published var fragment=""
+    // Streaming updates belong to the single pending bubble, not Dashboard.
+    let replyDraft=ChatDraft()
+    var fragment:String {
+        get{replyDraft.text}
+        set{if replyDraft.text != newValue {replyDraft.text=newValue}}
+    }
     @Published var waitingFor:UUID?
     @Published var clip=""
     @Published var focusDate=dayStart(Date())
     @Published var atlasMode=0
+    @Published var atlasSearch=""
+    @Published var atlasConversation=AtlasConversation()
+    var atlasThinking:Task<Void,Never>?
+    @Published var catalogSearch=""
+    @Published var catalogFolded=Set<Int>()
+    @Published var atlasScope=AtlasScope()
+    @Published var atlasFilterOpen=false
+    @Published var atlasKind=""
+    @Published var feedSearching=false
+    @Published var feedQuery=""
     @Published var density=0
     @Published var topSignal=0
     @Published var carry:UUID?
@@ -234,17 +299,39 @@ struct Book: Codable {
     var toastTask:Task<Void,Never>?
     let dragKey="life-"+UUID().uuidString+"/"
     var familySelection=[String:Int]()
+    var metricRequest:Int?
+    var ledgerInput=CashDraft()
+    var mediaFocus=[String:UUID]()
+    var chosenFriend:String?
     var quickSource:String?
+    var chatFormOrigin:UUID?
+    var freshReceipt:UUID?
+    @Published var fetchingReport:UUID?
+    var reportJob:Task<Void,Never>?
+    var selectedStock:UUID?
+    var medicineSource:UUID?
+    var readingIntent:Task<Void,Never>?
     var seedPrice=""
     var seedTime=""
     var composeSeed=""
     var cityDraft=""
+    var provider:any MasterProvider=DeepSeek()
+    var completingWith:String?
+    var cloudContext=MasterContext()
     var generation:Task<Void,Never>?
+    var replyDeadline:Task<Void,Never>?
+    var modelRestUntil=Date.distantPast
+    var waitingModelID:UUID?
+    var reminderTask:Task<Void,Never>?
     @Published var panel: Panel? {didSet{if panel == nil {history=[]}}}
     @Published var error: String?
     @Published var editKind: Kind = .chat
     @Published var table: Extraction?
-    @Published var composer = ""
+    let chatDraft=ChatDraft()
+    var composer:String {
+        get {chatDraft.text}
+        set {chatDraft.text=newValue}
+    }
     @Published var now=Date()
     @Published var composeTrack:UUID?
     @Published var planDate=Date()
@@ -257,18 +344,23 @@ struct Book: Codable {
     }
     func back() {let next=history.popLast();panel=next}
     let url: URL?
-    init(demo: Bool = false, testFolder: URL? = nil) {
-        var book = Book.sample()
+    let personal: Bool
+    private(set) var inUse = true
+    @Published private(set) var storageFailed = false
+    init(demo: Bool = false, testFolder: URL? = nil, personal: Bool = false) {
+        self.personal = personal
+        var book = personal ? Book.personal() : Book.sample()
         var url: URL?
         var failure: String?
         if !demo {
             do {
                 let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
                 #if PROTOTYPE
-                let folder = testFolder ?? base.appendingPathComponent("LifeStudio05", isDirectory: true)
+                let root = testFolder ?? base.appendingPathComponent("LifeStudio05", isDirectory: true)
                 #else
-                let folder = testFolder ?? base.appendingPathComponent("LifeLocalPreview", isDirectory: true)
+                let root = testFolder ?? base.appendingPathComponent("LifeLocalPreview", isDirectory: true)
                 #endif
+                let folder = personal ? root.appendingPathComponent("Personal", isDirectory: true) : root
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let old = folder.appendingPathComponent("preview-v1.json")
                 let previous = folder.appendingPathComponent("preview-v2.json")
@@ -286,12 +378,33 @@ struct Book: Codable {
         book.prepare()
         self.url = url
         self.book = book
+        self.now=Date()
         self.error = failure
+        storageFailed = failure != nil
+        guard !storageFailed else { return }
         refreshDigest()
-        for r in rules where r.enabled {scheduleRule(r)}
+        renewRules()
+        if let session = book.session, session.left == nil, session.end > Date() { schedule(session) }
+    }
+    func leaveSpace() {
+        guard inUse else{return}
+        cancelLookup()
+        knowledgeActive=false
+        stopKnowledge()
+        readingIntent?.cancel()
+        inUse = false
+        cloudContext=MasterContext()
+        clearGeneration()
+        atlasThinking?.cancel()
+        toastTask?.cancel()
+        unschedule()
+        #if os(iOS)
+        reminderTask?.cancel()
+        clearRuleAlerts()
+        #endif
     }
     private func save() {
-        guard let url else { return }
+        guard let url, inUse, !storageFailed else { return }
         do {
             let data = try JSONEncoder().encode(book)
             #if os(iOS)
@@ -299,14 +412,20 @@ struct Book: Codable {
             #else
             try data.write(to: url, options: .atomic)
             #endif
-        } catch { self.error = error.localizedDescription }
+        } catch {
+            storageFailed = true
+            self.error = error.localizedDescription
+        }
     }
     var en: Bool { book.en }
     func tr(_ cn: String, _ en: String) -> String { self.en ? en : cn }
     var tasks: [Item] { book.entries.filter { $0.kind == .task } }
     var open: [Item] { today.filter { !$0.done } }
     var current: Item? { open.first { $0.id == selected } ?? open.first }
-    func item(_ id: UUID?) -> Item? { book.entries.first { $0.id == id } }
+    func item(_ id: UUID?) -> Item? {
+        guard let id else{return nil}
+        return book.entries.first{$0.id==id}
+    }
     func update(_ id: UUID, _ change: (inout Item) -> Void) {
         if let index = book.entries.firstIndex(where: { $0.id == id }) { change(&book.entries[index]) }
     }
@@ -320,7 +439,11 @@ struct Book: Codable {
         book.entries.append(Item(kind: .chat, text: text, english: english))
     }
     func add(_ entry: Item) {
-        book.entries.append(entry)
+        var row = entry
+        if row.kind != .boundary, let source = item(row.link), !allowsSources(source, { !$0.confidential }) {
+            row.restricted = true
+        }
+        book.entries.append(row)
         if entry.kind == .task { selected = entry.id }
     }
     func derive(_ source: Item, kind: Kind = .task) {
@@ -330,6 +453,11 @@ struct Book: Codable {
             var new = Item(kind: kind, text: source.text, english: source.english, link: source.id)
             new.mine = true;new.track=active(source.track) ? source.track:nil
             add(new)
+            if source.kind == .chat && !storageFailed {
+                var b=book
+                attachReceipt(in:&b,origin:source.id,targets:[new.id])
+                book=b
+            }
         }
     }
     func start(minutes: Int, later: Bool = false) {
@@ -353,13 +481,18 @@ struct Book: Codable {
         }
     }
     func tick() {
+        guard inUse, !storageFailed else { return }
         let t=Date(),changed = !sameDay(now,t)
-        if changed || Int(t.timeIntervalSince1970/60) != Int(now.timeIntervalSince1970/60) {
+        let snoozeEnded=book.rules?.contains{rule in
+            guard let edge=rule.later else{return false}
+            return edge>now && edge<=t
+        } ?? false
+        if changed || snoozeEnded || Int(t.timeIntervalSince1970/60) != Int(now.timeIntervalSince1970/60) {
             if changed && sameDay(planDate,now) {planDate=t}
             now=t
             if changed {
                 selected=nil;refreshDigest()
-                for r in rules where r.enabled {scheduleRule(r)}
+                renewRules()
             }
         }
         guard let s = book.session, s.left == nil, s.end <= Date() else { return }
@@ -381,12 +514,13 @@ struct Book: Codable {
         #endif
     }
     private func schedule(_ session: Session) {
+        guard inUse else { return }
         #if os(iOS)
         Task {
             let center = UNUserNotificationCenter.current()
             do {
                 let allowed = try await center.requestAuthorization(options: [.alert,.sound])
-                guard book.session?.end == session.end, book.session?.left == nil else { return }
+                guard inUse, book.session?.end == session.end, book.session?.left == nil else { return }
                 guard allowed else { error = tr("仅应用内提醒","In-app reminders only");return }
                 let content = UNMutableNotificationContent()
                 content.title = "Master"
@@ -400,9 +534,10 @@ struct Book: Codable {
     }
 }
 enum Panel: Equatable {
+    case knowledge,erase
     case screen(Destination)
     case appointment(UUID?,String,VisitState),personAction(String,String)
     case section(Kind), desk(String), entry(String,UUID?,String?), person(String), layout(Kind?), viewer(UUID)
-    case capture, local, city, wall(String), replyTo(UUID), account, tracks, track(UUID?), rules, rule(UUID), quick, reset, batch, mix, voice(String), post(UUID), plan(UUID?,String?,Date?,UUID?)
+    case capture, local, city, wall(String), replyTo(UUID), account, tracks, track(UUID?), rules, rule(UUID?), quick, reset, batch, mix, voice(String), post(UUID), plan(UUID?,String?,Date?,UUID?)
     case task(UUID), list(Kind), mail(Kind), cover, settings, split(UUID), snooze, pick, profile, write(Kind, UUID?)
 }

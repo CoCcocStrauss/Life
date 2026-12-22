@@ -2,7 +2,7 @@ import Foundation
 
 enum ChatVoice {
     // A partial response must never expose a tools claim or a model control token.
-    static let claims=["帮你拍","为你拍","帮你发","我来发邮件","已经帮","已保存","已添加","帮你保存了","已经记下","我会提醒","我已经安排","我会在明天","我会按时","我已设置","我会通知","我已经把","我已帮","给你拍","给你泡","帮你泡","我刚刚查","帮你订","我给你发","我这就去","i've saved","i’ll remind","i'll remind","i have saved","i scheduled","i've added","i set a reminder","i’ll send","i'll send","i’ve added","i’ve saved","<think","<|","作为一个ai","作为ai"]
+    static let claims=["已经安排好了","已经添加到","已为你","已记入","已经记到","我已经查到","我查到你","你的记录显示","已帮你","已加入待办","我记到","我会帮你提醒","i added it","i have scheduled","i’ve scheduled","i found in your","i logged","i saved","i have added","i’ve booked","i booked","我陪你吃","我陪你去","我跟你去","我帮你问","我替你问","我给你准备","我来做饭","我已经约","我来约","我去问","已记下","记好了","已安排","我帮你约","i’ll join","i'll join","i can ask them","i can go with you","帮你拍","为你拍","帮你拍张照","要不要我帮你拍","我来给你拍","帮你发","我来发邮件","已经帮","已保存","已添加","帮你保存了","已经记下","我会提醒","我已经安排","我会在明天","我会按时","我已设置","我会通知","我已经把","我已帮","给你拍","给你泡","帮你泡","我刚刚查","帮你订","我给你发","我这就去","i've saved","i’ll remind","i'll remind","i have saved","i scheduled","i've added","i set a reminder","i’ll send","i'll send","i’ve added","i’ve saved","<think","<|","作为一个ai","作为ai"]
     static func readable(_ line:String)->String {
         var sentences=[String](),current=""
         for ch in line {
@@ -12,8 +12,8 @@ enum ChatVoice {
         if !current.isEmpty {sentences.append(current)}
         return sentences.enumerated().prefix(while:{ pair in
             let text=pair.element.folded
-            if text.hasAny(claims) {return false}
-            if pair.offset>0 && text.hasAny(["要不要","你是不是","需要我","希望这","有什么我","你可以尝试","保持积极","记得保持","想聊聊","要聊聊","if you need","would you like me"]) {return false}
+            if text.hasAny(claims) || text.contains("[local action") {return false}
+            if text.match(#"(?:已|都|我帮你|我替你|帮你|已经|给你).{0,18}(?:排进|放进|存入|保存|记到|记进|排到|加进|添加|加入|改到|改成|挪到|移到|顺延).{0,14}(?:了|好啦|好了|完毕)|(?:待办|清单|日程|心愿单|日记)(?:已经|里)?(?:加好|存好|改好|已更新|了)[。！!]"#) != nil{return false}
             return true
         }).map(\.element).joined().clean
     }

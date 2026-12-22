@@ -27,18 +27,40 @@ extension Store {
         if id=="master" {return "pawprint.fill"}
         return track(UUID(uuidString:id))?.icon ?? Kind(rawValue:id)?.icon ?? "person"
     }
-    var dailyCopy:[String] {
-        let n=today.count,d=today.filter(\.done).count
-        let mins=book.entries.filter{$0.kind == .focus && sameDay($0.date,now)}.reduce(0){$0+(Int($1.time.prefix(while:{$0.isNumber})) ?? 0)}
-        let next=current?.display(false) ?? "", english=current?.display(true) ?? ""
-        if n==0 {return ["今天的日程还空着。\n\n我检查过了，昨天没划掉的那几行还好好地待在昨天。你随时可以把想做的那一件捞回来，也可以让今天先空一会儿。","An empty page today.\n\nI checked. Yesterday’s unfinished lines are still sitting quite happily in yesterday. Bring one back if you feel like it, or leave the page blank for a while."]}
-        let first="今天排了 \(n) 件事，已经划掉 \(d) 件。"+(mins>0 ? "计时器还记下了 \(mins) 分钟。":"")
-        let a="You planned \(n) things today and finished \(d)."+(mins>0 ? " The timer logged \(mins) minutes too.":"")
-        if n==d {return [first+"\n\n我翻了一遍，确实一件都没剩。那就到这里。明天那页我可没动，今晚这段时间归你自己。",a+"\n\nI checked twice. Nothing left. Tomorrow’s page is untouched and the rest of the evening is all yours."]}
-        return [first+"\n\n接下来轮到「\(next)」。如果点开这条动态是为了暂时躲开它，那我们俩现在算是打了个照面。\n\n给它五分钟。到点再决定是继续，还是把剩下的留给改天。",a+"\n\nNext up is “\(english)”. If you came here to hide from that one, this is a slightly awkward place for us to run into each other.\n\nGive it five minutes. When the timer rings, decide whether to carry on or leave the rest for another day."]
+    var digestTasks: [Item] { today.filter { canSummarize($0) } }
+    var dailyCopy: [String] {
+        let rows = digestTasks
+        let n = rows.count, done = rows.filter(\.done).count
+        let mins = book.entries.filter {
+            $0.kind == .focus && sameDay($0.date,now) && canSummarize($0)
+        }.reduce(0) { $0 + (Int($1.time.prefix(while: { $0.isNumber })) ?? 0) }
+        if n == 0 && mins == 0 {
+            if (personal || book.entries.isEmpty) && !book.entries.contains(where: { $0.special == "digest" && sameDay($0.date,now) }) { return [] }
+            return ["今天这页，先留白。", "A little room on today’s page."]
+        }
+        let cn = n == 0 ? "" : "今天排了 \(n) 件事，已经划掉 \(done) 件。"
+        let en = n == 0 ? "" : "You finished \(done) of \(n) planned \(n == 1 ? "task" : "tasks") today."
+        let zhTime = mins > 0 ? "计时器记下了 \(mins) 分钟。" : ""
+        let enTime = mins > 0 ? (n > 0 ? " " : "") + "You logged \(mins) minutes." : ""
+        return [cn + zhTime, en + enTime]
+    }
+    func digestStory(_ m: Item) -> String {
+        guard sameDay(m.date, now) else { return m.display(en) }
+        let copy = dailyCopy
+        guard !copy.isEmpty else { return "" }
+        let head = copy[en ? 1 : 0]
+        let rows = digestTasks
+        let next = rows.first { !$0.done && $0.id == selected } ?? rows.first { !$0.done }
+        if let next {
+            return head + tr("\n\n接下来轮到「\(next.display(false))」。如果你是来这里躲它的，那我们俩刚好打了个照面。",
+                             "\n\nNext up is “\(next.display(true))”. If you came here to hide from that one, this is a slightly awkward place for us to meet.")
+        }
+        if rows.isEmpty { return head }
+        return head + tr("\n\n我又翻了一遍，确实都划掉了。剩下的时间归你。", "\n\nI checked twice. All ticked off. The rest of the day is yours.")
     }
     func refreshDigest(){
         let copy=dailyCopy
+        guard !copy.isEmpty else {return}
         if let i=book.entries.lastIndex(where:{$0.special=="digest" && sameDay($0.date,now)}) {
             guard book.entries[i].text != copy[0] || book.entries[i].english != copy[1] else {return}
             var m=book.entries[i];m.text=copy[0];m.english=copy[1];book.entries[i]=m
@@ -63,7 +85,6 @@ extension Store {
     func stream(_ mode:Int)->[Item] {
         let entries=book.entries.reversed().filter{m in
             if !visible(m) || m.kind == .chat && m.link != nil {return false}
-            if let other=item(m.replyTo ?? m.link),!visible(other) {return false}
             if m.special=="edition" && editionCopy(m.date)==nil {return false}
             return true
         }.map{resolved($0)}
@@ -126,6 +147,7 @@ extension Store {
     }
 
     func story(_ m:Item, conversation:Bool=false)->String {
+        if m.special == "digest" { return digestStory(m) }
         if let text=article(m){return text}
         let text=m.display(en)
         let previous=(m.kind == .gift || m.kind == .note) ? book.entries.filter{$0.kind==m.kind && $0.date<m.date && $0.id != m.id && visible($0) && !$0.hidden && active($0.track) && !voice(resolved($0).actor).muted}.sorted{$0.date>$1.date}:[]
@@ -177,23 +199,17 @@ struct FeedPage:View {
     @EnvironmentObject var s:Store
     private var mode:Int {s.feedMode}
     @State private var reading:UUID?
-    @State private var searching=false
-    @State private var find=""
     var body:some View {
-        VStack(spacing:0){
-            HStack(spacing:0) {
-                ChoiceBar(options:s.en ? ["For you","Following","All","Past"]:["为你","关注","时间线","考古"],index:$s.feedMode)
-                Spacer(minLength:0)
-                IconKey(s.density==0 ? "text.justify.left":"arrow.up.left.and.arrow.down.right",s.tr("信息密度","Density"),15){s.density=(s.density+1)%3}
-                IconKey("magnifyingglass",s.tr("搜索","Search"),16){searching.toggle();find=""}
-                IconKey("square.and.pencil",s.tr("发动态","Post"),17){s.panel = .write(.memory,nil)}
-            }.padding(.leading,17).padding(.trailing,6)
-            Divider()
-            if searching {SearchLine(find:$find).padding(.horizontal,15).padding(.vertical,9)}
-            let posts=s.stream(mode).filter{find.isEmpty || ($0.display(s.en)+s.author($0.actor)).localizedCaseInsensitiveContains(find)}
-            if s.density>=2{
-                MonthView(rows:posts){d in s.openAtlas(at:d)}.padding(.horizontal,17)
-            }else{
+        VStack(spacing:0) {
+            ChoiceBar(options:s.en ? ["For you","Following","Timeline","Past"]:["为你","关注","时间线","考古"],index:$s.feedMode,equalWidth:true)
+                .padding(.bottom,4)
+            if s.feedSearching {SearchLine(find:$s.feedQuery).padding(.horizontal,17).padding(.vertical,8)}
+            let text=s.feedQuery.clean
+            let posts=s.stream(mode).filter{item in
+                text.isEmpty || s.author(item.actor).localizedCaseInsensitiveContains(text) ||
+                    s.handle(item.actor).localizedCaseInsensitiveContains(text) ||
+                    s.story(item,conversation:mode==0).localizedCaseInsensitiveContains(text)
+            }
             ScrollView {
                 LazyVStack(spacing:0){
                     ForEach(posts){ m in
@@ -205,11 +221,10 @@ struct FeedPage:View {
                 .onAppear {reading=s.readingPosition[mode]}
                 .onChange(of:s.topSignal){_,_ in reading=posts.first?.id}
                 .onChange(of:mode){_,new in reading=s.readingPosition[new]}
-                .onChange(of:reading){_,new in if let new,find.isEmpty {s.readingPosition[mode]=new}}
-            }
+                .onChange(of:reading){_,new in if let new,text.isEmpty {s.readingPosition[mode]=new}}
         }.simultaneousGesture(MagnifyGesture().onEnded{v in
-            if v.magnification<0.78{s.density=min(2,s.density+1)}
-            if v.magnification>1.22{s.density=max(0,s.density-1)}
+            if v.magnification<0.78{s.density=1}
+            if v.magnification>1.22{s.density=0}
         })
     }
 }
@@ -267,7 +282,7 @@ struct FeedRow:View {
                     }
                 }
                 HStack(spacing:0) {
-                    let replies=s.book.entries.filter{$0.replyTo==item.id}.count
+                    let replies=s.visibleReplies(to:item.id).count
                     Button {s.push(.replyTo(item.id))} label:{
                         HStack(spacing:4){Glyph("bubble.left",15);if replies>0{Text(String(replies)).font(.system(size:11))}}
                             .frame(minWidth:40,minHeight:40)

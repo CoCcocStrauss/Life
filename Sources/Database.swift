@@ -44,7 +44,7 @@ enum Column: String, Codable, Hashable, Identifiable {
     func read(_ m:Item,_ en:Bool) -> String {
         switch self {
         case .paid:return (m.paid ?? m.cents).map(money) ?? ""
-        case .dueAmount:return m.balance ? money(m.settled==true ? 0:m.outstanding):""
+        case .dueAmount:return m.balance ? money(m.stillDue):""
         case .settled:return m.balance ? (m.settled==true ? (en ? "Settled":"已结清"):(en ? "Due":"待收")):""
         case .direction:return m.incomingGift ? (en ? "Received":"收到"):(en ? "Given":"送出")
         case .desk:return m.desk?.title(en) ?? ""
@@ -69,7 +69,7 @@ enum Column: String, Codable, Hashable, Identifiable {
             let d = Calendar(identifier:.gregorian).dateComponents([.year,.month,.day],from:value)
             return String(format:"%04d-%02d-%02d",d.year ?? 0,d.month ?? 0,d.day ?? 0)
         case .name: return m.display(en)
-        case .person: return m.person
+        case .person: return m.attendeeLabel
         case .price: return m.cents.map(money) ?? ""
         case .time: return m.time
         case .status: if m.file != nil {return m.stateLabel(en)};if m.kind == .boundary && !m.done {return en ? "Skipped":"例外"};return m.done ? (en ? "Done":"完成") : (en ? "Open":"未完成")
@@ -88,6 +88,9 @@ struct Extraction: Identifiable, Codable, Equatable {
     var customFields:[FieldSpec]?
     var calendar:Bool?
     var giftSide:Int?
+    var deskID:String?
+    var metOnly:Bool?
+    var scopes:[AtlasScope]?
     var source: Kind
     var name = ""
     var seedName = 0
@@ -137,23 +140,27 @@ struct Extraction: Identifiable, Codable, Equatable {
     }
     func label(_ en:Bool)->String {
         if !name.isEmpty {return name}
+        if let key=deskID,let desk=Desk.byID[key]{return desk.title(en)}
         if mediaOnly==true{return en ? "Media":"书影音"}
         if seedName==1 {return en ? "Open tasks":"还没做完"}
         if seedName==2 {return en ? "Gifts for Lin":"送给 Lin"}
         return source.title(en)
     }
-    var filters:Int { [!word.isEmpty,!person.isEmpty,status>0,period>0,!minimum.isEmpty,lane != nil,category != nil,period == -1].filter{$0}.count }
+    var filters:Int { (scopes?.count ?? 0) + [!word.isEmpty,!person.isEmpty,status>0,period != 0,!minimum.isEmpty,lane != nil,category != nil,metOnly==true].filter{$0}.count }
     func matches(_ m:Item,en:Bool,calendar:Calendar = .current,now:Date = Date()) -> Bool {
-        guard m.workspace==project else{return false}
+        guard m.file?.desk != "letter" || (m.due ?? m.date)<=now else{return false}
+        guard m.workspace==project,scopes?.allSatisfy({$0.matches(m)}) != false else{return false}
         if source == .note && project==nil && (m.file?.desk.isMedia==true) != (mediaOnly==true){return false}
         guard (source == .mail ? m.byMail : m.kind == source) else {return false}
+        if let deskID,m.file?.desk != deskID{return false}
+        if metOnly==true && m.visitState != .met{return false}
         if source == .gift && (giftSide ?? 0) != 2 && m.incomingGift != (giftSide==1) {return false}
         if m.kind == .chat && m.link != nil {return false}
         if let lane,m.track != lane {return false}
         if let category,m.category != category {return false}
         if !word.isEmpty && !m.searchKey.localizedCaseInsensitiveContains(word) {return false}
         if status != 0 && m.done != (status == 2) {return false}
-        if !person.isEmpty && person != m.person {return false}
+        if !person.isEmpty && !m.hasPerson(person) {return false}
         if !minimum.isEmpty {
             guard let f=Double(minimum.replacingOccurrences(of:",",with:".")), let cents=m.cents, Double(cents) >= (f*100).rounded() else {return false}
         }
@@ -165,6 +172,13 @@ struct Extraction: Identifiable, Codable, Equatable {
         } else if period>0 {
             let start = calendar.date(byAdding:.day,value:1-period,to:calendar.startOfDay(for:now)) ?? now
             if date < start || date >= shiftDay(now,1) {return false}
+        } else if period < -1 {
+            var c=calendar
+            c.firstWeekday=2
+            let unit:Calendar.Component = period == -2 ? .weekOfYear : period == -4 ? .year:.month
+            let anchor = period == -5 ? c.date(byAdding:.month,value:-1,to:now) ?? now:now
+            guard let span=c.dateInterval(of:unit,for:anchor),date>=span.start,date<span.end else{return false}
+            if (source == .expense || metOnly==true || dateField == .completed) && date>now{return false}
         }
         return true
     }
@@ -202,20 +216,21 @@ struct Extraction: Identifiable, Codable, Equatable {
         }
     }
     func csv(_ entries:[Item],en:Bool)->String {
+        let exportable=entries.filter{$0.privateNote != true && $0.file?.desk != "therapy" && $0.file?.desk != "letter"}
         func escape(_ input:String)->String {
             let danger=input.trimmingCharacters(in:.whitespacesAndNewlines).first.map{"=+-@".contains($0)} ?? false
             return "\"" + (danger ? "'":"") + input.replacingOccurrences(of:"\"",with:"\"\"") + "\""
         }
         if grouped && source == .gift {
             let header=en ? "For,Count,CNY" : "人物,数量,合计"
-            let lines=summaries(entries,en:en).map{ group in
+            let lines=summaries(exportable,en:en).map{ group in
                 [escape(group.id),String(group.count),group.total.map(money) ?? ""].joined(separator:",")
             }
             return "\u{feff}"+([header]+lines).joined(separator:"\r\n")+"\r\n"
         }
         let extra=customFields ?? []
         let header=(projection.map{escape($0.label(en))}+extra.map{escape($0.name)}).joined(separator:",")
-        let lines=rows(entries,en:en).map{r in (projection.map{escape($0.read(r,en))}+extra.map{escape(r.answers?[$0.id] ?? "")}).joined(separator:",")}
+        let lines=rows(exportable,en:en).map{r in (projection.map{escape($0.read(r,en))}+extra.map{escape(r.answers?[$0.id] ?? "")}).joined(separator:",")}
         return "\u{feff}" + ([header]+lines).joined(separator:"\r\n") + "\r\n"
     }
 }
@@ -228,75 +243,290 @@ struct ExportFile: FileDocument {
     func fileWrapper(configuration:WriteConfiguration)throws->FileWrapper {FileWrapper(regularFileWithContents:body)}
 }
 
-struct ArchivePage: View {
-    @EnvironmentObject var s: Store
-    @State private var collapsed = Set<Int>()
-    var body: some View {
-        if let t=s.table {
-            DataGrid(initial:t).id(t.id)
-        } else {
-            ScrollView {
-                VStack(spacing:0) {
-                    group(-1,s.tr("我的查询","My views")) {
-                        ForEach(s.book.views) { v in
-                            catalogRow(v,true)
-                        }
-                    }
-                    if !s.studio.tools.isEmpty {
-                        group(9,s.tr("阶段工具","Projects")){
-                            ForEach(s.studio.tools){w in catalogRow(w.query())}
-                        }
-                    }
-                    group(0,s.tr("行动","Activity")) {
-                        catalogRow(Extraction(.task));catalogRow(Extraction(.focus))
-                    }
-                    group(5,s.tr("门户","Portal")) {
-                        ForEach(Kind.rooms){k in catalogRow(Extraction(k))}
-                    }
-                    group(4,s.tr("工具","Tools")) {
-                        ForEach([Kind.birthday,.expense,.meet,.location,.application,.measure,.outfit,.mood,.boundary]){k in catalogRow(Extraction(k))}
-                    }
-                    group(1,s.tr("生活","Personal")) {
-                        catalogRow(Extraction(.gift));catalogRow(Extraction(.journal));catalogRow(Extraction.media);catalogRow(Extraction(.note))
-                    }
-                    group(2,s.tr("交流","Inbox")) {
-                        catalogRow(Extraction(.mail));catalogRow(Extraction(.memory));catalogRow(Extraction(.chat))
-                    }
-                }.padding(.horizontal,20)
-            }
+extension Extraction {
+    static func periodName(_ n:Int,_ en:Bool)->String {
+        switch n {
+        case 0:return en ? "All":"全部"
+        case -1:return en ? "Dates":"日期"
+        case -2:return en ? "This week":"本周"
+        case -3:return en ? "This month":"本月"
+        case -4:return en ? "This year":"今年"
+        case -5:return en ? "Last month":"上月"
+        default:return String(n)+(en ? "d":"天")
         }
     }
-    func group<C:View>(_ index:Int,_ title:String,@ViewBuilder contents:()->C)->some View {
-        VStack(spacing:0) {
-            Button{
-                withAnimation(.easeInOut(duration:0.18)){
-                    if collapsed.contains(index){collapsed.remove(index)}else{collapsed.insert(index)}
-                }
-            }label:{
-                HStack(spacing:7){
-                    Glyph(collapsed.contains(index) ? "chevron.right":"chevron.down",9,.semibold).frame(width:12)
-                    Text(title).font(.system(size:12,weight:.medium))
-                    Spacer()
-                }.frame(height:32).foregroundStyle(Color.sub)
-            }
-            if !collapsed.contains(index){contents()}
-        }.padding(.top,10)
+    func answerTitle(_ en:Bool)->String {
+        let what:String
+        switch source {
+        case .expense: what = word.isEmpty ? (en ? "Spending":"支出") : (en ? "Dining":"餐饮支出")
+        case .task: what = en ? "Completed tasks":"完成的待办"
+        case .people: what = en ? "Meetups":"见面记录"
+        case .gift: what = giftSide==0 ? (en ? "Gifts sent":"送出的礼物") : (en ? "Gifts":"礼物往来")
+        default: what=label(en)
+        }
+        let when=period==0 ? "" : Self.periodName(period,en)
+        let title=en ? [what,when.lowercased()].filter{!$0.isEmpty}.joined(separator:" ") : when+what
+        return person.isEmpty ? title : person+"  "+title
     }
-    func catalogRow(_ view:Extraction,_ saved:Bool=false)->some View {
-        let count=s.book.entries.filter{view.matches($0,en:s.en)}.count
-        return VStack(spacing:0) {
-            Button {s.table=view} label:{
-                HStack(spacing:12) {
-                    Glyph(saved ? "line.3.horizontal.decrease.circle":view.source.icon,16).frame(width:21)
-                    Text(view.label(s.en)).lineLimit(1)
-                    Spacer()
-                    Text(String(count)).monospacedDigit().font(.system(size:12)).foregroundStyle(Color.sub)
-                    Glyph("chevron.right",10).foregroundStyle(Color.sub)
-                }.frame(height:44)
-            }.contextMenu {
-                if saved {Button(role:.destructive){s.book.views.removeAll{$0.id==view.id}}label:{Label(s.tr("移除查询","Remove view"),systemImage:"trash")}}
+    var tableKey:String {
+        if let project{return "project:"+project.uuidString}
+        if let deskID{return "desk:"+deskID}
+        return mediaOnly==true ? "media":source.rawValue
+    }
+    static func raw(_ k:Kind)->Extraction {
+        var q=Extraction(k)
+        if k == .gift {q.giftSide=2}
+        return q
+    }
+    var tableAliases:[String]{
+        var words=[label(false),label(true)]
+        if deskID==nil && project==nil && mediaOnly != true {
+            words += [source.serviceTitle(false),source.serviceTitle(true),source.rawValue]
+            switch source{
+            case .expense:words += ["消费","支出","开销","收支","expenses","payments"]
+            case .focus:words += ["计时","timer"]
+            case .task:words += ["任务","todos","todo"]
+            case .gift:words += ["送礼","收礼","礼物"]
+            case .clips:words += ["收藏夹","bookmarks"]
+            default:break
             }
-            Divider()
+        }
+        if mediaOnly==true{words+=["豆花","books","films","music"]}
+        return words.map{$0.speech}
+    }
+    func tableMatch(_ word:String)->Bool{
+        let k=word.speech
+        return k.isEmpty || tableAliases.contains{$0.contains(k)} ||
+            (customFields ?? []).contains{$0.name.folded.contains(k)}
+    }
+}
+struct TableSection:Identifiable {
+    let id:Int
+    let title:String
+    let tables:[Extraction]
+}
+extension Store {
+    var dataSections:[TableSection] {
+        let sets:[(String,[Kind])]=[
+            (tr("行动","Activity"),[.task,.focus,.boundary,.application]),
+            (tr("社交","Social"),[.people,.birthday,.gift,.meet]),
+            (tr("生活","Life"),[.things,.location,.outfit,.wish,.clips,.places]),
+            (tr("身心","Wellbeing"),[.care,.measure,.mood]),
+            (tr("账本","Ledger"),[.finance,.expense]),
+            (tr("记录","Records"),[.pages,.journal,.note,.memory]),
+            (tr("交流","Inbox"),[.chat,.mail])
+        ]
+        var result=sets.enumerated().map{n,g in
+            var tables=g.1.map(Extraction.raw)
+            if g.1.contains(.note) {tables.append(.media)}
+            return TableSection(id:n,title:g.0,tables:tables)
+        }
+        if !studio.tools.isEmpty {
+            result.insert(TableSection(id:9,title:tr("阶段工具","Projects"),tables:studio.tools.map{$0.query()}),at:0)
+        }
+        return result
+    }
+    var deskTables:[Extraction] {
+        Desk.all.compactMap{d in
+            guard !d.virtual,d.legacy==nil else{return nil}
+            var q=Extraction(d.kind);q.deskID=d.id;return q
+        }
+    }
+    var atlasSources:[Extraction] {dataSections.flatMap(\.tables)+deskTables}
+    func matchingTables(_ input:String)->[Extraction] {
+        let key=input.speech
+        let hits=atlasSources.filter{$0.tableMatch(key)}
+        return hits.filter{$0.tableAliases.contains(key)} + hits.filter{!$0.tableAliases.contains(key)}
+    }
+    func openSource(_ query:Extraction,fromCatalog:Bool=false) {
+        let key=query.tableKey
+        var keys=studio.recentTables ?? []
+        keys.removeAll{$0==key}
+        keys.insert(key,at:0)
+        studio.recentTables=Array(keys.prefix(4))
+        if fromCatalog {push(.screen(.catalogTable(query)))}
+        else {table=scoped(query)}
+    }
+    func atlasRecords(matching term:String)->[Item] {
+        book.entries.filter{m in
+            !m.hidden && atlasScope.matches(m) && m.searchKey.localizedCaseInsensitiveContains(term) &&
+                (studio.privateAtlas || allowsSources(m,{!$0.confidential && !$0.hidden && $0.kind != .chat}))
+        }.sorted{$0.date>$1.date}
+    }
+    func catalogCommand(_ input:String)->Bool{
+        ["全部数据","所有表","所有数据","数据目录","全部表","all data","all tables","tables"].contains(input.speech)
+    }
+    var exampleQuestions:[String] {
+        en ? ["How much did I spend this month?","How many tasks did I finish this week?","Who did I meet this year?"]
+           : ["这个月花了多少？","这周完成了几件待办？","今年见过谁？"]
+    }
+    // Only recognize supported, unambiguous questions. Unmatched constraints stay in search.
+    func suggestedExtraction(_ question:String)->Extraction? {
+        var v=question.speech
+        var period=0
+        let ranges:[(Int,[String])]=[(-3,["这个月","本月","this month"]),(-2,["这个星期","这周","本周","this week"]),(-5,["上个月","上月","last month"]),(-4,["今年","this year"]),(30,["最近30天","近30天","last 30 days"]),(7,["最近7天","近7天","last 7 days"])]
+        for (n,words) in ranges {
+            if let word=words.first(where:{v.contains($0)}) {
+                v=v.replacingOccurrences(of:word,with:"").clean
+                period=n;break
+            }
+        }
+        if let q=parseAtlasQuestion(v,person:"",period:period,original:question){return q}
+        guard v.hasAny(["和","跟","给","与","送","见","with ","meet ","gifts"]) else{return nil}
+        for name in atlasPeople.sorted(by:{$0.count>$1.count}) where !name.clean.isEmpty {
+            for prefix in ["with ","和","跟","给","与",""] {
+                guard let range=v.range(of:prefix+name.folded) else {continue}
+                let text=v.replacingCharacters(in:range,with:"").clean
+                if let q=parseAtlasQuestion(text,person:name,period:period,original:question){return q}
+            }
+        }
+        return nil
+    }
+    private func parseAtlasQuestion(_ body:String,person selected:String,period:Int,original question:String)->Extraction? {
+        let text=body.replacingOccurrences(of:" ",with:"")
+        var q:Extraction
+        if ["我花了多少","花了多少钱","花了多少","我花了多少钱","支出","消费","花销","开销","消费了多少","支出多少","我花了多少饭钱","吃饭花了多少","吃饭花了多少钱","餐饮支出","howmuchdidispend","howmuchhaveispent","spending","expenses"].contains(text){
+            q=Extraction(.expense)
+            if text.hasAny(["吃饭","饭钱","餐饮"]) {q.word=en ? "Dining":"餐饮"}
+        }else if selected.isEmpty && ["完成了几件待办","完成了多少待办","完成了几件事","做完了几件事","完成了多少任务","完成的待办","我做完了什么","已完成的待办","howmanytasksdidifinish","completedtasks"].contains(text){
+            q=Extraction(.task);q.status=2;q.dateField = .completed
+        }else if ["见过谁","我见过谁","见了谁","见了几次","见过几次","见了几次面","whodidimeet","howmanytimesdidimeet","meetups"].contains(text){
+            q=Extraction(.people);q.deskID="visit";q.metOnly=true
+        }else if ["礼物","送过什么","送了什么","礼物往来","gifts"].contains(text){
+            q=Extraction(.gift);q.giftSide=text.hasAny(["送过","送了"]) ? 0:2
+        }else{return nil}
+        guard period != 0 || !selected.isEmpty || question.contains("?") || question.contains("？") || text.hasAny(["多少","几件","谁","几次","什么","how","who","完成"]) else{return nil}
+        q.period=period;q.person=selected
+        return q
+    }
+}
+struct CatalogLine:View{
+    @EnvironmentObject var s:Store
+    let q:Extraction
+    var title:String?=nil
+    var icon:String?=nil
+    var catalog=false
+    var answer=false
+    var action:()->Void
+    var body:some View{
+        let rows=s.book.entries.filter{(catalog || s.atlasScope.matches($0)) && q.matches($0,en:s.en)}
+        let sum=rows.reduce(0){$0+($1.cents ?? 0)}
+        let value=answer && q.source == .expense ? "¥"+money(sum):String(rows.count)
+        return Button(action:action){
+            HStack(spacing:12){
+                Glyph(icon ?? q.deskID.flatMap{Desk.byID[$0]?.symbol} ?? q.source.icon,16).frame(width:20)
+                Text(title ?? q.label(s.en)).lineLimit(2).multilineTextAlignment(.leading)
+                Spacer(minLength:2)
+                Text(value).monospacedDigit().font(.system(size:12)).foregroundStyle(Color.sub)
+                Glyph("chevron.right",10).foregroundStyle(Color.sub)
+            }.frame(minHeight:48).contentShape(Rectangle())
+        }
+    }
+}
+
+struct DataCatalog:View {
+    @EnvironmentObject var s:Store
+    var body:some View {
+        VStack(spacing:9) {
+            SearchLine(find:$s.catalogSearch)
+            ScrollView {
+                LazyVStack(spacing:0) {
+                    if s.catalogSearch.clean.isEmpty {
+                        ForEach(s.dataSections){g in
+                            let closed=s.catalogFolded.contains(g.id)
+                            Button{
+                                if closed{s.catalogFolded.remove(g.id)}else{s.catalogFolded.insert(g.id)}
+                            }label:{
+                                HStack(spacing:8){
+                                    Text(g.title).font(.system(size:14.5,weight:.semibold))
+                                    Glyph(closed ? "chevron.right":"chevron.down",10,.medium)
+                                    Spacer()
+                                }.frame(height:44).contentShape(Rectangle())
+                            }
+                            if !closed{entries(g.tables)}
+                        }
+                    }else{
+                        let tables=s.matchingTables(s.catalogSearch)
+                        if tables.isEmpty{EmptyMark()}else{entries(tables)}
+                    }
+                }
+            }.scrollDismissesKeyboard(.interactively)
+        }
+    }
+    func entries(_ tables:[Extraction])->some View{
+        ForEach(tables,id:\.tableKey){q in
+            CatalogLine(q:q,catalog:true){s.openSource(q,fromCatalog:true)}
+        }
+    }
+}
+
+struct ArchivePage:View{
+    @EnvironmentObject var s:Store
+    @FocusState private var editing:Bool
+    var body:some View {
+        if let t=s.table {DataGrid(initial:t).id(t.id)}
+        else {
+            VStack(spacing:6) {
+                if !s.atlasFilterOpen {
+                    Button{
+                        let plan=s.atlasConversation.current?.plan
+                        if let plan {
+                            s.thread=Dialogue(topic:"report",lastReport:plan,lastMessage:s.thread.lastMessage,lastReply:s.thread.lastReply)
+                        }
+                        s.tab=0
+                    } label:{
+                        HStack(spacing:7){Glyph("bubble.left",14);Text(s.atlasConversation.current==nil ? s.tr("问 Master","Ask Master"):s.tr("回 Master 追问","Follow up in Master"));Spacer();Glyph("arrow.up.right",13)}.font(.system(size:13)).frame(minHeight:40).contentShape(Rectangle())
+                    }
+                }
+                ScrollView {
+                    LazyVStack(alignment:.leading,spacing:0) {
+                        if !s.atlasConversation.pending.isEmpty {AtlasFeedback()}
+                        else if let current=s.atlasConversation.current {AtlasReport(turn:current).id(s.atlasConversation.turns.count)}
+                        else {home}
+                    }
+                }.scrollDismissesKeyboard(.interactively)
+            }.padding(.horizontal,19)
+        }
+    }
+    func heading(_ title:String)->some View{
+        Text(title).font(.system(size:13,weight:.semibold)).padding(.top,18).padding(.bottom,6)
+    }
+    func saved(_ q:Extraction)->some View {
+        CatalogLine(q:q,icon:"bookmark"){s.table=s.scoped(q)}.contextMenu{
+            Button(role:.destructive){s.book.views.removeAll{$0.id==q.id}}label:{Label(s.tr("移除查询","Remove view"),systemImage:"trash")}
+        }
+    }
+    var recent:[Extraction]{
+        let sources=s.atlasSources
+        return (s.studio.recentTables ?? []).compactMap{key in sources.first{$0.tableKey==key}}
+    }
+    @ViewBuilder var home:some View {
+        heading(s.tr("常问的问题","Questions"))
+        let gap=s.tr("我和哪个朋友很久没见面了？","Who haven’t I seen in a while?")
+        let rank=s.tr("这半年跟谁见面最多？","Who did I meet most in the last six months?")
+        Line5(icon:"clock.arrow.circlepath",text:gap){editing=false;s.askAtlas(gap)}
+        Line5(icon:"person.2",text:rank){editing=false;s.askAtlas(rank)}
+        Line5(icon:"creditcard",text:s.exampleQuestions[0]){editing=false;s.askAtlas(s.exampleQuestions[0])}
+        Line5(icon:"checklist",text:s.exampleQuestions[1]){editing=false;s.askAtlas(s.exampleQuestions[1])}
+        let bookmarks=s.book.atlasBookmarks ?? []
+        if !s.book.views.isEmpty || !bookmarks.isEmpty {
+            heading(s.tr("我的查询","My views"))
+            ForEach(bookmarks){b in
+                Line5(icon:"bookmark",text:b.name){s.restoreAtlas(b)}.contextMenu{
+                    Button(s.tr("移除查询","Remove view"),role:.destructive){s.book.atlasBookmarks?.removeAll{$0.id==b.id}}
+                }
+            }
+            ForEach(s.book.views){q in saved(q)}
+        }
+        let history=recent
+        if !history.isEmpty {
+            heading(s.tr("最近打开","Recent"))
+            ForEach(history,id:\.tableKey){q in
+                CatalogLine(q:q){s.openSource(q)}.contextMenu{
+                    Button(s.tr("从最近移除","Remove from recent")){s.studio.recentTables?.removeAll{$0==q.tableKey}}
+                    Button(s.tr("清空最近打开","Clear recent")){s.studio.recentTables=[]}
+                }
+            }
         }
     }
 }
@@ -308,7 +538,8 @@ struct DataGrid: View {
     @State private var draft = ""
     @State private var file = ExportFile("")
     @State private var exporting = false
-    init(initial:Extraction){ _q=State(initialValue:initial) }
+    let catalog:Bool
+    init(initial:Extraction,catalog:Bool=false){ _q=State(initialValue:initial);self.catalog=catalog }
     private var recordsWithTracks:[Item] {
         let labels = Dictionary(uniqueKeysWithValues:s.tracks.map{($0.id,$0.title(s.en))})
         return s.book.entries.map{record in
@@ -331,6 +562,11 @@ struct DataGrid: View {
                 } else {
                     Glyph(q.source.icon,16).foregroundStyle(Color.sub).frame(width:40,height:40)
                 }
+                if q.period != 0 {
+                    Button{mode = mode==1 ? 0:1}label:{
+                        Text(Extraction.periodName(q.period,s.en)).font(.system(size:12.5,weight:.medium)).lineLimit(1)
+                    }
+                }
                 Spacer()
                 if !q.grouped {
                     IconKey(q.calendar==true ? "tablecells":"calendar",s.tr("日历或表格","Calendar or table"),16){q.calendar=q.calendar != true;mode=0}
@@ -345,6 +581,13 @@ struct DataGrid: View {
                     file=ExportFile(q.csv(recordsWithTracks,en:s.en));exporting=true
                 }
             }.padding(.horizontal,6)
+            if let scopes=q.scopes,!scopes.isEmpty {
+                HStack {
+                    Text(scopes.map{$0.title(s)}.joined(separator:"   ")).font(.system(size:12.5)).lineLimit(1)
+                    Spacer()
+                    IconKey("xmark",s.tr("清除","Clear"),13){q.scopes=nil}
+                }.padding(.horizontal,17)
+            }
             if mode != 0 {
                 VStack(spacing:10) {
                     if mode==1 { filters }
@@ -371,9 +614,10 @@ struct DataGrid: View {
                         if let id=q.project{s.push(.screen(.customEntry(id,nil,"")))}
                         else if q.mediaOnly==true {s.push(.screen(.family("media")))}
                         else if q.source == .expense {s.push(.entry("expense",nil,nil))}
-                        else if Kind.rooms.contains(q.source){s.panel = .section(q.source)}
-                        else if q.source == .gift && q.giftSide==1 {s.panel = .personAction("in","")}
-                        else{s.panel = q.source == .mail ? .mail(.note):.write(q.source,nil)}
+                        else if let desk=q.deskID {s.push(.entry(desk,nil,nil))}
+                        else if Kind.rooms.contains(q.source){s.push(.section(q.source))}
+                        else if q.source == .gift && q.giftSide==1 {s.push(.personAction("in",""))}
+                        else{s.push(q.source == .mail ? .mail(.note):.write(q.source,nil))}
                     }
                 }
             }.padding(.leading,17).padding(.trailing,8).frame(height:43).font(.system(size:12.5,weight:.medium)).monospacedDigit()
@@ -401,14 +645,14 @@ struct DataGrid: View {
             HStack{
                 SearchLine(find:$q.word)
                 IconKey("arrow.counterclockwise",s.tr("重置","Reset"),15) {
-                    q.word="";q.giftSide=nil;q.status=0;q.period=0;q.minimum="";q.person="";q.lane=nil;q.category=nil;q.dateField=nil
+                    q.scopes=nil;q.word="";q.giftSide=q.source == .gift ? 2:nil;q.metOnly=nil;q.status=0;q.period=0;q.minimum="";q.person="";q.lane=nil;q.category=nil;q.dateField=nil
                 }
             }
             ScrollView(.horizontal,showsIndicators:false) {
                 HStack(spacing:5){
-                    ForEach([0,7,30,90,-1],id:\.self){ n in
-                        let label = n==0 ? s.tr("全部","All") : (n == -1 ? s.tr("日期","Dates") : String(n)+s.tr("天","d"))
-                        chip(label,q.period==n){q.period=n}
+                    if q.deskID=="visit" {chip(s.tr("见过","Met"),q.metOnly==true){q.metOnly=q.metOnly != true}}
+                    ForEach([0,-2,-3,-5,-4,7,30,90,-1],id:\.self){ n in
+                        chip(Extraction.periodName(n,s.en),q.period==n){q.period=n}
                     }
                 }
             }
@@ -449,7 +693,7 @@ struct DataGrid: View {
                 }
             }
             if q.source != .gift {
-                let people=Set(s.book.entries.filter{$0.kind==q.source && $0.workspace==q.project}.map(\.person)).filter{!$0.isEmpty}.sorted()
+                let people=Set(s.book.entries.filter{$0.kind==q.source && $0.workspace==q.project}.flatMap(\.attendees)).filter{!$0.isEmpty}.sorted()
                 if !people.isEmpty{
                     Menu{
                         Button(s.tr("全部人物","All people")){q.person=""}
@@ -492,14 +736,14 @@ struct DataGrid: View {
             TextField(titleField,text:$draft).textFieldStyle(.plain).padding(10).background(Color.fog,in:RoundedRectangle(cornerRadius:11))
             if owns {
                 IconKey("trash",s.tr("移除查询","Remove view"),15){
-                    s.book.views.removeAll{$0.id == q.id};s.table=nil
+                    s.book.views.removeAll{$0.id == q.id};if catalog{s.back()}else{s.table=nil}
                 }
             }
             IconKey("checkmark",s.tr("保存","Save"),16){
                 q.name=draft.trimmingCharacters(in:.whitespacesAndNewlines);q.seedName=0
                 if let i=s.book.views.firstIndex(where:{$0.id==q.id}) {s.book.views[i]=q}
                 else {s.book.views.append(q)}
-                s.table=q;mode=0
+                if catalog{s.back()}else{s.table=q;mode=0}
             }.disabled(draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
         }
     }

@@ -4,7 +4,7 @@ struct ProjectDoors:View{
     @EnvironmentObject var s:Store
     var body:some View{
         LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:0),count:4),spacing:10){
-            if s.live.contains(where:{$0.icon=="briefcase"}){
+            if !s.tracks.contains(where:{$0.icon=="briefcase"}) || s.live.contains(where:{$0.icon=="briefcase"}) || s.book.entries.contains(where:{$0.kind == .application && s.active($0.track)}){
                 tile("briefcase",s.tr("申请追踪","Applications")){s.push(.list(.application))}
             }
             tile("suitcase",s.tr("旅行筹备","Trips")){s.openTool(.named("trip"))}
@@ -63,13 +63,90 @@ struct ToolBuilder:View{
     @State var name=""
     @State var type=0
     @State var options=""
+    @State var preview=[UUID:String]()
+    @State private var page=0
+    @State private var baseTool:ProjectTool
+    @State private var replacement:Int?
+    private func switchTemplate(_ next:Int) {
+        var draft=ProjectTool.preset(next,s.en)
+        let base=draft.name
+        var n=2
+        while !draft.name.isEmpty && s.studio.tools.contains(where:{$0.name.folded==draft.name.folded || $0.alias.folded==draft.name.folded}){
+            draft.name=base+" "+String(n)
+            n+=1
+        }
+        template=next;w=draft;baseTool=draft
+        name="";options="";type=0;preview=[:]
+    }
+    @ViewBuilder private func blockGroup(_ title:String,_ blocks:[FieldSpec])->some View{
+        Menu(title){
+            ForEach(blocks){field in
+                Button(field.name){w.addBlocks([field])}
+            }
+            if blocks.count>1{
+                Divider()
+                Button(s.tr("加入整组","Add group")){w.addBlocks(blocks)}
+            }
+        }
+    }
+    private var library:some View {
+        Menu{
+            ForEach(ProjectTool.templateNames(s.en).indices,id:\.self){i in
+                if i != 2 {
+                    let preset=ProjectTool.preset(i,s.en)
+                    blockGroup(ProjectTool.templateNames(s.en)[i],preset.fields)
+                }
+            }
+            let mine=s.studio.tools.filter{$0.id != w.id && !$0.fields.isEmpty}
+            if !mine.isEmpty{
+                Divider()
+                ForEach(mine){tool in blockGroup(tool.name,tool.fields)}
+            }
+        }label:{Label(s.tr("借用组块","Borrow blocks"),systemImage:"square.on.square.dashed")}
+            .menuStyle(.borderlessButton).fixedSize().font(.system(size:13))
+    }
+    private func sample(_ f:FieldSpec)->String {
+        switch f.type {
+        case 1:return "12"
+        case 2:return "Lin"
+        case 3:return "example.org"
+        case 4:return ymd(s.now)
+        case 5,9:return f.choices.first ?? ""
+        case 6:return "1"
+        case 7:return "3"
+        case 10:return "28.00"
+        case 0:return s.tr("示例","Example")
+        default:return ""
+        }
+    }
+    private var trial:some View{
+        ScrollView{
+            VStack(alignment:.leading,spacing:3){
+                HStack{
+                    Text(w.name.clean.isEmpty ? s.tr("名称","Title"):w.name).font(.system(size:16,weight:.semibold))
+                    Spacer()
+                    IconKey("arrow.counterclockwise",s.tr("还原预览","Reset preview"),14){preview=[:]}
+                }
+                ForEach(w.fields.filter(\.front)){f in
+                    ProjectBlock(f:f,value:Binding(get:{preview[f.id] ?? sample(f)},set:{preview[f.id]=$0}))
+                }
+                if !w.fields.contains(where:{$0.front}){Text(s.tr("仅显示名称","Title only")).foregroundStyle(Color.sub)}
+            }.padding(.top,15)
+        }
+    }
+    func move(_ id:UUID,_ delta:Int){
+        guard let n=w.fields.firstIndex(where:{$0.id==id}),w.fields.indices.contains(n+delta) else{return}
+        w.fields.swapAt(n,n+delta)
+    }
     init(original:ProjectTool?,clips:[UUID],en:Bool){
         self.original=original;self.clips=clips
-        _w=State(initialValue:original ?? ProjectTool.preset(clips.isEmpty ? 0:2,en))
-        _template=State(initialValue:clips.isEmpty ? 0:2)
+        let draft=original ?? ProjectTool.preset(2,en)
+        _w=State(initialValue:draft)
+        _baseTool=State(initialValue:draft)
+        _template=State(initialValue:2)
     }
     var fieldsValid:Bool{
-        w.fields.allSatisfy{!$0.name.clean.isEmpty && ($0.type != 5 || !$0.options.clean.isEmpty)} && Set(w.fields.map{$0.name.folded}).count==w.fields.count
+        w.fields.allSatisfy{!$0.name.clean.isEmpty && (![5,9].contains($0.type) || !$0.choices.isEmpty && Set($0.choices).count==$0.choices.count)} && Set(w.fields.map{$0.name.folded}).count==w.fields.count
     }
     func append(){
         guard !name.clean.isEmpty else{return}
@@ -90,43 +167,63 @@ struct ToolBuilder:View{
     }
     var body:some View{
         VStack(spacing:9){
-            if original==nil{
-                ToolModes(titles:s.en ? ["Viewings","Applications","Blank"]:["看房","申请","空白"],choice:$template).onChange(of:template){_,v in w=ProjectTool.preset(v,s.en)}
+            HStack(spacing:8){
+                ToolModes(titles:s.en ? ["Blocks","Preview"]:["组块","预览"],choice:$page)
+                if original==nil{
+                Menu{
+                    ForEach(ProjectTool.templateNames(s.en).indices,id:\.self){i in
+                        Button(ProjectTool.templateNames(s.en)[i]){
+                            if w != baseTool || !name.clean.isEmpty || !options.clean.isEmpty {replacement=i}
+                            else{switchTemplate(i)}
+                        }
+                    }
+                }label:{Label(template==2 ? s.tr("选模板","Templates"):ProjectTool.templateNames(s.en)[template],systemImage:"square.grid.2x2")}.menuStyle(.borderlessButton).fixedSize()
+                }
             }
+            if page==1{trial}else{
             ScrollView{
                 VStack(alignment:.leading,spacing:11){
                     PaperTitle(hint:s.tr("工具名","Tool name"),text:$w.name)
-                    PaperField(s.tr("快捷词","Shortcut word"),$w.alias)
+                    HStack{
+                        Text(s.tr("交互组块","Blocks")).font(.system(size:15,weight:.semibold))
+                        Spacer()
+                        library
+                    }.padding(.top,6)
+                    ForEach($w.fields){$f in
+                        VStack{
+                            HStack{
+                                TextField(s.tr("字段","Field"),text:$f.name).padField()
+                                Text(FieldSpec.names(s.en)[f.type]).font(.caption).foregroundStyle(Color.sub)
+                                IconKey(f.front ? "eye":"eye.slash",s.tr("显示在首页","Show on front"),14){f.onFront = !f.front}
+                                Menu{
+                                    Button(s.tr("上移","Move up")){move(f.id,-1)}
+                                    Button(s.tr("下移","Move down")){move(f.id,1)}
+                                    if original?.fields.contains(where:{$0.id==f.id}) != true {
+                                        Button(s.tr("去掉","Remove")){w.fields.removeAll{$0.id==f.id}}
+                                    }
+                                }label:{Glyph("ellipsis",15)}.menuStyle(.borderlessButton).frame(width:33)
+                            }
+                            if [5,9].contains(f.type){TextField(s.tr("逗号分隔","Comma separated"),text:$f.options).padField()}
+                        }
+                    }
+                    HStack{
+                        TextField(s.tr("新组块","New block"),text:$name).padField().onSubmit{append()}
+                        Menu{
+                            ForEach(FieldSpec.names(s.en).indices,id:\.self){i in Button(FieldSpec.names(s.en)[i]){type=i}}
+                        }label:{Text(FieldSpec.names(s.en)[type])}.menuStyle(.borderlessButton).fixedSize()
+                        IconKey("plus",s.tr("添加字段","Add field"),16){append()}
+                    }
+                    if [5,9].contains(type){TextField(s.tr("逗号分隔","Comma separated"),text:$options).padField()}
+                    PaperField(s.tr("快捷词","Shortcut word"),$w.alias).padding(.top,18)
                     PaperRow(s.tr("跟随主线","Track")){
                         Menu{
                             Button(s.tr("长期保留","Always")){w.track=nil}
                             ForEach(s.tracks){t in Button(t.title(s.en)){w.track=t.id}}
                         }label:{Text(s.track(w.track)?.title(s.en) ?? s.tr("长期保留","Always"))}.menuStyle(.borderlessButton).fixedSize()
                     }
-                    Text(s.tr("字段","Fields")).font(.system(size:15,weight:.semibold)).padding(.top,19).padding(.bottom,8)
-                    HStack{Text(s.tr("名称","Title"));Spacer();Glyph("textformat",15)}.frame(height:32)
-                    HStack{Text(s.tr("日期","Date"));Spacer();Glyph("calendar",15)}.frame(height:32)
-                    ForEach($w.fields){$f in
-                        VStack{
-                            HStack{
-                                TextField(s.tr("字段","Field"),text:$f.name).padField()
-                                Text(FieldSpec.names(s.en)[f.type]).font(.caption).foregroundStyle(Color.sub)
-                                if original?.fields.contains(where:{$0.id==f.id}) != true {
-                                    IconKey("xmark",s.tr("去掉","Remove"),13){w.fields.removeAll{$0.id==f.id}}
-                                }
-                            }
-                            if f.type==5{TextField(s.tr("逗号分隔","Comma separated"),text:$f.options).padField()}
-                        }
-                    }
-                    HStack{
-                        TextField(s.tr("新字段","New field"),text:$name).padField().onSubmit{append()}
-                        Menu{
-                            ForEach(0..<6,id:\.self){i in Button(FieldSpec.names(s.en)[i]){type=i}}
-                        }label:{Text(FieldSpec.names(s.en)[type])}.menuStyle(.borderlessButton).fixedSize()
-                        IconKey("plus",s.tr("添加字段","Add field"),16){append()}
-                    }
-                    if type==5{TextField(s.tr("逗号分隔","Comma separated"),text:$options).padField()}
-                    PaperRow(s.tr("显示","View")){
+                    HStack(spacing:15){
+                        Text(s.tr("显示","View")).font(.system(size:12.5)).foregroundStyle(Color.sub)
+                            .frame(width:s.en ? 99:78,alignment:.leading)
                         ToolModes(titles:s.en ? ["List","Calendar","Table"]:["列表","日历","对比表"],choice:$w.style)
                     }.padding(.top,12)
                     let dates=w.fields.filter{$0.type==4}
@@ -139,7 +236,13 @@ struct ToolBuilder:View{
                     Toggle(s.tr("当天提醒我","Check in on the day"),isOn:$w.follows).toggleStyle(PaperToggle())
                 }.padding(.vertical,5)
             }
+            }
             HStack{Spacer();PaperCheck(ready:!w.name.clean.isEmpty){save()}}
+        }
+        .onChange(of:page){_,i in if i==1{append()}}
+        .confirmationDialog(s.tr("替换这份草稿？","Replace this draft?"),isPresented:Binding(get:{replacement != nil},set:{if !$0{replacement=nil}}),titleVisibility:.visible,presenting:replacement){next in
+            Button(s.tr("换模板","Replace"),role:.destructive){switchTemplate(next)}
+            Button(s.tr("保留","Keep"),role:.cancel){}
         }
     }
 }
@@ -150,7 +253,11 @@ extension FieldSpec{
         switch type{
         case 1:return Double(v.clean)?.isFinite==true
         case 3:return WebClip.parse(v.clean)?.url.absoluteString==v.clean
-        case 5:return choices.contains(v.clean)
+        case 5,9:return choices.contains(v.clean)
+        case 6:return Int(v).map{(0...999999).contains($0)} ?? false
+        case 7:return Int(v).map{(1...5).contains($0)} ?? false
+        case 8:return ["0","1"].contains(v)
+        case 10:return validPrice(v) != nil
         default:return true
         }
     }
@@ -180,6 +287,7 @@ struct CustomEditor:View{
                 IconKey(v.wrappedValue.isEmpty ? "plus":"xmark",v.wrappedValue.isEmpty ? s.tr("用今天","Use today"):s.tr("清除","Clear"),14){v.wrappedValue=v.wrappedValue.isEmpty ? ymd(s.now):""}
             }
             if v.wrappedValue.isEmpty {Text(s.tr("未设置","Unset")).font(.caption)}
+        case 6,7,8,9:BlockAction(f:f,value:v)
         case 5:
             Picker(f.name,selection:v){Text("—").tag("");ForEach(Array(Set(f.choices)).sorted(),id:\.self){opt in Text(opt).tag(opt)}}.labelsHidden()
         default:
@@ -191,10 +299,15 @@ struct CustomEditor:View{
         }
     }
     func save(){
-        for f in tool.fields where !f.valid(entry.answers?[f.id] ?? ""){
+        for f in tool.fields where original?.answers?[f.id] != entry.answers?[f.id] && !f.valid(entry.answers?[f.id] ?? ""){
             s.error=s.tr("请检查","Check")+" "+f.name;return
         }
         entry.text=entry.text.clean;entry.unscheduled = !scheduled
+        let checks=tool.fields.filter{$0.type==8}
+        if checks.count==1 {
+            entry.done=entry.answers?[checks[0].id]=="1"
+            entry.completed=entry.done ? (entry.completed ?? s.now):nil
+        }
         entry.person=tool.fields.filter{$0.type==2}.compactMap{entry.answers?[$0.id]}.first ?? ""
         if original?.text != entry.text {entry.english=nil}
         s.saveRecord(entry);guard s.error==nil else{return};s.back();s.didCommit(entry,isNew:original==nil)
@@ -267,10 +380,95 @@ struct ProjectPage:View{
             }else{
                 ScrollView{
                     if list.isEmpty{EmptyMark()}
-                    LazyVStack(spacing:0){ForEach(list){m in CabinetRow(m:m)}}
+                    LazyVStack(spacing:12){ForEach(list){m in
+                        if tool.fields.contains(where:{$0.front}){ProjectTile(tool:tool,m:m)}
+                        else{CabinetRow(m:m)}
+                    }}
                 }
             }
         }
     }
 }
 
+struct BlockAction:View {
+    @EnvironmentObject var s:Store
+    let f:FieldSpec
+    @Binding var value:String
+    var body:some View{
+        switch f.type {
+        case 6:
+            let n=Int(value) ?? 0
+            HStack(spacing:3){
+                IconKey("minus",s.tr("减少","Decrease"),13){value=String(max(0,n-1))}.disabled(n<1)
+                TextField("0",text:$value).textFieldStyle(.plain).frame(maxWidth:64).multilineTextAlignment(.center).monospacedDigit().accessibilityLabel(f.name)
+                IconKey("plus",s.tr("增加","Increase"),13){value=String(min(999999,n+1))}
+            }.fixedSize(horizontal:false,vertical:true)
+        case 7:
+            HStack(spacing:0){
+                ForEach(1...5,id:\.self){i in
+                    Button{value=value==String(i) ? "":String(i)}label:{Glyph((Int(value) ?? 0)>=i ? "star.fill":"star",14).frame(minWidth:25,minHeight:39)}
+                    .accessibilityLabel(s.tr("\(i) 星","\(i) stars"))
+                }
+            }
+        case 8:
+            IconKey(value=="1" ? "checkmark.circle.fill":"circle",f.name,19){value=value=="1" ? "0":"1"}
+        case 5,9:
+            HStack(spacing:4){
+                Menu {
+                    ForEach(f.choices.indices,id:\.self){i in Button(f.choices[i]){value=f.choices[i]}}
+                    Button(s.tr("清除","Clear")){value=""}
+                }label:{Text(value.isEmpty ? "—":value).lineLimit(1)}.menuStyle(.borderlessButton).fixedSize()
+                if f.type==9 {
+                    let index=(f.choices.firstIndex(of:value) ?? -1)+1
+                    IconKey("arrow.right",s.tr("推进","Advance"),13){if f.choices.indices.contains(index){value=f.choices[index]}}.disabled(index>=f.choices.count)
+                }
+            }
+        default:
+            if f.type==3,let link=WebClip.parse(value)?.url {
+                Link(link.host ?? value,destination:link).lineLimit(1)
+            }else {
+                Text(value.clean.isEmpty ? "—":(f.type==10 ? "¥":"")+value).lineLimit(2)
+            }
+        }
+    }
+}
+struct ProjectBlock:View {
+    let f:FieldSpec
+    @Binding var value:String
+    var body:some View{
+        HStack{
+            Text(f.name).font(.system(size:12)).lineLimit(2)
+            Spacer(minLength:8)
+            BlockAction(f:f,value:$value)
+        }.font(.system(size:13.5)).frame(minHeight:34)
+    }
+}
+extension Store{
+    func setBlock(_ id:UUID,_ field:FieldSpec,_ value:String){
+        guard let m=item(id),let w=m.workspace.flatMap(toolByID),!w.paused,active(w.track),
+              w.fields.contains(field),field.direct,field.valid(value) else{return}
+        reviseFromChat(m){
+            update(id){r in
+                var answers=r.answers ?? [:];answers[field.id]=value;r.answers=answers
+                if field.type==8,w.fields.filter({$0.type==8}).count==1{
+                    r.done=value=="1";r.completed=r.done ? self.now:nil
+                }
+            }
+        }
+    }
+}
+struct ProjectTile:View {
+    @EnvironmentObject var s:Store
+    let tool:ProjectTool
+    let m:Item
+    var body:some View{
+        VStack(alignment:.leading,spacing:0){
+            Button{s.editRecord(m)}label:{
+                HStack{Text(m.display(s.en)).font(.system(size:14,weight:.medium)).lineLimit(2);Spacer();Glyph("pencil",13)}.frame(minHeight:40).contentShape(Rectangle())
+            }
+            ForEach(tool.fields.filter(\.front)){f in
+                ProjectBlock(f:f,value:Binding(get:{m.answers?[f.id] ?? ""},set:{s.setBlock(m.id,f,$0)}))
+            }
+        }.padding(.vertical,6)
+    }
+}

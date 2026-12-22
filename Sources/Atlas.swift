@@ -42,11 +42,49 @@ extension Extraction{
         return m.atlasDay(year)
     }
 }
+struct MonthGrid<Mark:View>:View {
+    @EnvironmentObject var s:Store
+    let date:Date
+    var minimum:Date?=nil
+    var showsSelection=true
+    var detail:(Date)->String={_ in ""}
+    var select:(Date)->Void
+    @ViewBuilder var mark:(Date)->Mark
+    var body:some View {
+        let cal=Calendar.current
+        let start=cal.dateInterval(of:.month,for:date)?.start ?? dayStart(date)
+        let offset=(cal.component(.weekday,from:start)+5)%7
+        let count=cal.range(of:.day,in:.month,for:start)?.count ?? 30
+        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:0),count:7),spacing:2){
+            ForEach(0..<7,id:\.self){i in
+                Text((s.en ? ["M","T","W","T","F","S","S"]:["一","二","三","四","五","六","日"])[i]).font(.system(size:11)).foregroundStyle(Color.sub).frame(height:26)
+            }
+            ForEach(0..<(count+offset),id:\.self){i in
+                if i<offset {Color.clear.frame(height:40)}
+                else {
+                    let day=shiftDay(start,i-offset)
+                    let selected=showsSelection && sameDay(day,date)
+                    let enabled=day >= (minimum ?? .distantPast)
+                    Button{select(day)}label:{
+                        VStack(spacing:3){
+                            Text(String(i-offset+1)).font(.system(size:13)).monospacedDigit()
+                                .frame(width:29,height:29).foregroundStyle(selected ? Color.white:Color.ink)
+                                .background(selected ? Color.ink:Color.clear,in:Circle())
+                                .overlay(Circle().stroke(sameDay(s.now,day) ? Color.ink:Color.clear,lineWidth:0.8))
+                            mark(day).frame(height:4)
+                        }.frame(maxWidth:.infinity,minHeight:40).contentShape(Rectangle())
+                    }.disabled(!enabled).opacity(enabled ? 1:0.25).accessibilityLabel(shortDate(day,s.en)).accessibilityValue(detail(day))
+                        .accessibilityAddTraits(selected ? .isSelected:[])
+                }
+            }
+        }
+    }
+}
 struct MonthView:View{
     @EnvironmentObject var s:Store
     var rows:[Item]
     var query:Extraction?=nil
-    var onTable:(Date)->Void
+    var onTable:((Date)->Void)?=nil
     @State var yearView=false
     @State var undated=false
     @State var folded=false
@@ -83,31 +121,10 @@ struct MonthView:View{
         }
     }
     func monthly(_ mapped:[Date:[Item]])->some View{
-        let offset=(cal.component(.weekday,from:start)+5)%7
-        let count=cal.range(of:.day,in:.month,for:start)?.count ?? 30
-        return LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:0),count:7),spacing:2){
-            ForEach(0..<7,id:\.self){i in
-                Text((s.en ? ["M","T","W","T","F","S","S"]:["一","二","三","四","五","六","日"])[i]).font(.system(size:11)).foregroundStyle(Color.sub).frame(height:26)
-            }
-            ForEach(0..<(count+offset),id:\.self){i in
-                if i<offset{Color.clear.frame(height:40)}
-                else{
-                    let date=shiftDay(start,i-offset)
-                    let selected=sameDay(date,day) && !undated
-                    let ms=mapped[date] ?? []
-                    Button{s.focusDate=date;undated=false}label:{
-                        VStack(spacing:3){
-                            Text(String(i-offset+1)).font(.system(size:13)).monospacedDigit()
-                            .frame(width:29,height:29).foregroundStyle(selected ? Color.white:Color.ink)
-                            .background(selected ? Color.ink:Color.clear,in:Circle())
-                            .overlay(Circle().stroke(sameDay(s.now,date) ? Color.ink:Color.clear,lineWidth:0.8))
-                            HStack(spacing:2){
-                                ForEach(ms.prefix(3)){m in
-                                    Circle().strokeBorder(Color.ink,lineWidth:1).background(m.anticipated ? Color.clear:Color.ink,in:Circle()).frame(width:4,height:4)
-                                }
-                            }.frame(height:4)
-                        }.frame(maxWidth:.infinity,minHeight:40).contentShape(Rectangle())
-                    }.accessibilityLabel(shortDate(date,s.en)+"  "+String(ms.count))
+        MonthGrid(date:day,showsSelection:!undated,detail:{String(mapped[$0]?.count ?? 0)},select:{s.focusDate=$0;undated=false}){date in
+            HStack(spacing:2){
+                ForEach((mapped[date] ?? []).prefix(3)){m in
+                    Circle().strokeBorder(Color.ink,lineWidth:1).background(m.anticipated ? Color.clear:Color.ink,in:Circle()).frame(width:4,height:4)
                 }
             }
         }
@@ -147,7 +164,7 @@ struct MonthView:View{
                     }
                     Spacer()
                     if let absent=mapped[.distantPast]{Button(s.tr("未定日期 ","Undated ")+String(absent.count)){undated.toggle()}.fontWeight(undated ? .bold:.regular)}
-                    if !undated {IconKey("tablecells",s.tr("当天表格","Day table"),16){onTable(day)}}
+                    if let onTable,!undated {IconKey("tablecells",s.tr("当天表格","Day table"),16){onTable(day)}}
                 }.font(.system(size:12.5)).frame(minHeight:40)
                 if list.isEmpty {EmptyMark()}
                 ForEach(list){m in CabinetRow(m:m)}
@@ -156,112 +173,126 @@ struct MonthView:View{
         .simultaneousGesture(MagnifyGesture().onEnded{v in if v.magnification<0.8{yearView=true}else if v.magnification>1.2{yearView=false}})
     }
 }
-struct AtlasHome:View{
-    @EnvironmentObject var s:Store
-    @State var filter=""
-    @State var query=""
-    @State var person=""
-    @State var track:UUID?
-    @State var singleDay=false
-    @State var find=false
-    var calendarRows:[Item]{
-        s.book.entries.filter{m in
-            guard m.kind != .chat,m.special==nil,m.replyTo==nil else{return false}
-            if m.confidential && !s.studio.privateAtlas && filter.isEmpty{return false}
-            if let track,track != m.track{return false}
-            if !person.isEmpty && m.person != person{return false}
-            if !query.isEmpty && !m.searchKey.localizedCaseInsensitiveContains(query){return false}
-            if filter=="media"{return m.file?.desk.isMedia==true}
-            if filter=="visit"{return m.visitState != nil}
-            if !filter.isEmpty {
-                if let id=UUID(uuidString:filter){return m.workspace==id}
-                if let kind=Kind(rawValue:filter){return m.kind==kind || m.desk?.room==kind}
+struct AtlasScope: Codable,Equatable {
+    var word=""
+    var person=""
+    var track:UUID?
+    var empty:Bool {word.clean.isEmpty && person.isEmpty && track==nil}
+    func matches(_ m:Item)->Bool {
+        if let track,track != m.track {return false}
+        if !person.isEmpty {
+            let key=person.folded
+            let linked=(m.kind != .location && m.hasPerson(key)) || m.file?.peer.folded==key ||
+                (m.kind == .birthday && m.text.folded==key)
+            if !linked {return false}
+        }
+        return word.clean.isEmpty || m.searchKey.localizedCaseInsensitiveContains(word.clean)
+    }
+    @MainActor func title(_ s:Store)->String {
+        [person,s.track(track)?.title(s.en) ?? "",word.clean].filter{!$0.isEmpty}.joined(separator:"   ")
+    }
+}
+extension Store {
+    var atlasPeople:[String] {
+        var names=Set(self.names)
+        for m in book.entries where m.kind != .location && !m.person.clean.isEmpty {names.insert(m.person)}
+        return names.sorted{$0.localizedStandardCompare($1) == .orderedAscending}
+    }
+    var calendarRows:[Item] {
+        let kind=atlasKind
+        return book.entries.filter{m in
+            guard m.kind != .chat,m.special==nil,m.replyTo==nil,atlasScope.matches(m) else{return false}
+            if !studio.privateAtlas && kind.isEmpty && !allowsSources(m,{ !$0.confidential }) {
+                // An explicit person selection includes their address-book history.
+                guard !atlasScope.person.isEmpty, [.people,.gift,.meet,.birthday].contains(m.kind),
+                      !m.hidden,m.privateNote != true,m.restricted != true else {return false}
             }
+            if kind=="media"{return m.file?.desk.isMedia==true}
+            if kind=="visit"{return m.visitState != nil}
+            if let id=UUID(uuidString:kind){return m.workspace==id}
+            if let k=Kind(rawValue:kind){return m.kind==k || m.desk?.room==k}
             return true
         }.sorted{$0.date>$1.date}
     }
-    var projects:[ProjectTool]{s.studio.tools}
-    func pick(_ key:String,_ text:String)->some View{
-        Button{filter=key}label:{Text(text).lineLimit(1).padding(.horizontal,12).frame(height:31).foregroundStyle(filter==key ? Color.white:Color.ink).background(filter==key ? Color.ink:Color.fog,in:Capsule())}
+    func scoped(_ original:Extraction)->Extraction {
+        guard !atlasScope.empty else {return original}
+        var q=original
+        if !(q.scopes ?? []).contains(atlasScope) {q.scopes=(q.scopes ?? [])+[atlasScope]}
+        q.id=UUID()
+        return q
+    }
+}
+struct AtlasHome:View {
+    @EnvironmentObject var s:Store
+    @Environment(\.accessibilityReduceMotion) var reduce
+    var motion:Animation? {reduce ? nil:.easeOut(duration:0.17)}
+    func reveal(_ open:Bool){withAnimation(motion){s.atlasFilterOpen=open}}
+    func chip(_ name:String,_ selected:Bool,_ choose:@escaping ()->Void)->some View {
+        Button(action:choose){
+            Text(name).lineLimit(1).font(.system(size:12)).padding(.horizontal,11).frame(height:30)
+                .foregroundStyle(selected ? Color.white:Color.ink).background(selected ? Color.ink:Color.fog,in:Capsule())
+        }.accessibilityAddTraits(selected ? .isSelected:[])
+    }
+    func pick(_ key:String,_ text:String)->some View {
+        chip(text,s.atlasKind==key){s.atlasKind = s.atlasKind==key ? "":key}
+    }
+    var filters:some View {
+        VStack(spacing:9){
+            HStack(spacing:5){
+                SearchLine(find:$s.atlasScope.word)
+                if !s.atlasScope.empty {IconKey("arrow.counterclockwise",s.tr("清除","Clear"),15){s.atlasScope=AtlasScope()}}
+                IconKey("checkmark",s.tr("收起","Done"),16){reveal(false)}
+            }.padding(.horizontal,16)
+            if !s.atlasPeople.isEmpty{
+                facets("person") {
+                    ForEach(s.atlasPeople,id:\.self){p in
+                        chip(p,s.atlasScope.person==p){s.atlasScope.person=s.atlasScope.person==p ? "":p}
+                    }
+                }
+            }
+            if !s.tracks.isEmpty {
+                facets("flag"){
+                    ForEach(s.tracks){t in
+                        chip(t.title(s.en),s.atlasScope.track==t.id){s.atlasScope.track=s.atlasScope.track==t.id ? nil:t.id}
+                    }
+                }
+            }
+        }.padding(.bottom,6)
+    }
+    func facets<C:View>(_ symbol:String,@ViewBuilder content:()->C)->some View{
+        HStack(spacing:10){
+            Glyph(symbol,14).frame(width:20)
+            ScrollView(.horizontal,showsIndicators:false){HStack(spacing:6){content()}.padding(.trailing,16)}
+        }.padding(.leading,18).fixedSize(horizontal:false,vertical:true)
     }
     var body:some View{
-        VStack(spacing:8){
-            HStack{
-                Picker("",selection:$s.atlasMode){
-                    Text(s.tr("日历","Calendar")).tag(0);Text(s.tr("表格","Table")).tag(1);Text(s.tr("取数","Queries")).tag(2)
-                }.pickerStyle(.segmented).labelsHidden()
-                if s.atlasMode != 2{IconKey("line.3.horizontal.decrease",s.tr("筛选","Filter"),16){find.toggle()}}
-            }.padding(.horizontal,16)
-            if s.atlasMode == 2 {ArchivePage()}
+        VStack(spacing:7){
+            ChoiceBar(options:s.en ? ["Calendar","Queries"]:["日历","取数"],index:$s.atlasMode,equalWidth:true,again:{reveal(!s.atlasFilterOpen)})
+                .contentShape(Rectangle())
+                .simultaneousGesture(DragGesture(minimumDistance:12).onEnded{v in
+                    let dy=v.translation.height
+                    if abs(dy)>21 && abs(dy)>abs(v.translation.width){reveal(dy>0)}
+                })
+                .accessibilityAction(named:Text(s.tr("筛选","Filters"))){reveal(!s.atlasFilterOpen)}
+            if s.atlasFilterOpen {filters.transition(.opacity.combined(with:.move(edge:.top)))}
+            else if !s.atlasScope.empty {
+                HStack{
+                    Button{reveal(true)}label:{Text(s.atlasScope.title(s)).lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)}
+                    IconKey("xmark",s.tr("清除","Clear"),13){s.atlasScope=AtlasScope()}
+                }.font(.system(size:13,weight:.medium)).padding(.horizontal,20)
+            }
+            if s.atlasMode==1 {ArchivePage()}
             else {
-                if find{
-                    HStack{
-                        SearchLine(find:$query)
-                        Menu {
-                            Button(s.tr("全部","All")){person=""}
-                            ForEach(s.names,id:\.self){n in Button(n){person=n}}
-                        }label:{Text(person.isEmpty ? s.tr("人物","Person"):person)}.menuStyle(.borderlessButton).frame(maxWidth:84)
-                        Menu{
-                            Button(s.tr("全部主线","All tracks")){track=nil}
-                            ForEach(s.tracks){t in Button(t.title(s.en)){track=t.id}}
-                        }label:{Text(s.track(track)?.title(s.en) ?? s.tr("主线","Track")).lineLimit(1)}.menuStyle(.borderlessButton).frame(maxWidth:84)
-                    }.padding(.horizontal,15)
-                }
                 ScrollView(.horizontal,showsIndicators:false){
                     HStack(spacing:6){
                         pick("",s.tr("全部","All"))
-                        ForEach([Kind.task,.expense,.care,.measure,.mood,.finance,.clips,.wish,.birthday,.gift,.application,.journal,.things,.places],id:\.self){k in pick(k.rawValue,k.serviceTitle(s.en))}
+                        ForEach([Kind.task,.expense,.people,.care,.measure,.mood,.finance,.clips,.wish,.birthday,.gift,.application,.journal,.things,.places,.boundary],id:\.self){k in pick(k.rawValue,k.serviceTitle(s.en))}
                         pick("visit",s.tr("约见","Meetups"));pick("media",s.tr("书影音","Media"))
-                        ForEach(projects){w in pick(w.id.uuidString,w.name)}
-                    }.font(.system(size:12)).padding(.horizontal,16)
+                        ForEach(s.studio.tools){w in pick(w.id.uuidString,w.name)}
+                    }.padding(.horizontal,16)
                 }.fixedSize(horizontal:false,vertical:true)
-                let list=calendarRows
-                if s.atlasMode==0{
-                    MonthView(rows:list){_ in singleDay=true;s.atlasMode=1}.padding(.horizontal,18)
-                }else{
-                    HStack{
-                        Text(shortDate(s.focusDate,s.en));Spacer()
-                        Button(singleDay ? s.tr("查看整月","Full month"):s.tr("只看当天","Day only")){singleDay.toggle()}
-                    }.font(.system(size:12)).padding(.horizontal,18).frame(height:34)
-                    AtlasRows(list:list,day:s.focusDate,single:singleDay)
-                }
+                MonthView(rows:s.calendarRows).padding(.horizontal,18)
             }
         }
     }
 }
-struct AtlasRows:View{
-    @EnvironmentObject var s:Store
-    let list:[Item]
-    let day:Date
-    var single:Bool
-    @State private var sort=1
-    @State private var ascending=false
-    var body:some View{
-        let year=Calendar.current.component(.year,from:day)
-        let subset=list.filter{m in
-            let d=m.workspace.flatMap{s.toolByID($0)}.map{$0.stamp(m)} ?? m.atlasDay(year)
-            guard let d else{return false}
-            return Calendar.current.isDate(d,equalTo:day,toGranularity:single ? .day:.month)
-        }
-        let headings=s.en ? ["Title","Date","Tool","Person","CNY","Notes"]:["内容","日期","工具","人物","金额","备注"]
-        let records=subset.map{m -> RecordColumn in
-            let w=m.workspace.flatMap{s.toolByID($0)}
-            let d=w?.stamp(m) ?? m.atlasDay(year)
-            let name=w?.name ?? m.desk?.title(s.en) ?? m.kind.title(s.en)
-            let extra=w?.fields.compactMap{m.answers?[$0.id]}.joined(separator:"  ") ?? m.file?.note ?? ""
-            return RecordColumn(id:m.id.uuidString,values:[m.display(s.en),d.map(ymd) ?? "",name,m.person,m.cents.map(money) ?? "",extra])
-        }
-        let sorted=records.sorted {a,b in
-            let lhs=a.values[sort],rhs=b.values[sort]
-            if lhs.isEmpty || rhs.isEmpty {return !lhs.isEmpty && rhs.isEmpty}
-            if sort==4,let x=Double(lhs),let y=Double(rhs){return ascending ? x<y:x>y}
-            return lhs.localizedStandardCompare(rhs)==(ascending ? .orderedAscending:.orderedDescending)
-        }
-        RotatedTable(fields:headings,data:sorted,textIndex:0,sortIndex:sort,ascending:ascending,en:s.en,onSort:{i in
-            ascending=sort==i ? !ascending:true;sort=i
-        },onOpen:{i in
-            if sorted.indices.contains(i),let id=UUID(uuidString:sorted[i].id),let row=s.item(id){s.editRecord(row)}
-        })
-    }
-}
-

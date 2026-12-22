@@ -4,7 +4,7 @@ import UIKit
 #endif
 
 enum DockAction:String,CaseIterable,Identifiable{
-    case task,journal,day,body,bill,visit,post,account,mode,calendar,queries,table,tracks,changes,prefs,search,mail,quick,wish,reset,health
+    case task,journal,day,body,bill,visit,post,account,mode,calendar,filterAtlas,queries,tracks,changes,prefs,search,mail,quick,wish,reset,health
     var id:String{rawValue}
     var info:(String,String,String){
         switch self{
@@ -18,8 +18,8 @@ enum DockAction:String,CaseIterable,Identifiable{
         case .account:("person.crop.circle","账号","Accounts")
         case .mode:("arrow.left.arrow.right","换一栏","Switch")
         case .calendar:("calendar","日历","Calendar")
+        case .filterAtlas:("line.3.horizontal.decrease","筛选","Filter")
         case .queries:("bookmark","取数","Queries")
-        case .table:("tablecells","表格","Table")
         case .tracks:("flag","主线","Tracks")
         case .changes:("clock.arrow.circlepath","变化","Changes")
         case .prefs:("slider.horizontal.3","偏好","Settings")
@@ -32,12 +32,12 @@ enum DockAction:String,CaseIterable,Identifiable{
         }
     }
     func name(_ en:Bool)->String{en ? info.2:info.1}
-    static let initial:[[DockAction]]=[[.task,.journal,.day],[.body,.bill,.visit],[.post,.account,.mode],[.calendar,.table,.queries],[.tracks,.changes,.prefs]]
+    static let initial:[[DockAction]]=[[.task,.journal,.day],[.body,.bill,.visit],[.post,.account,.mode],[.calendar,.filterAtlas,.queries],[.tracks,.changes,.prefs]]
 }
 extension Store{
     var tabNames:[String] {en ? ["Master","Portal","Feed","Atlas","Me"]:["Master","门户","动态","Atlas","我"]}
     func dockChoices(_ i:Int)->[DockAction]{
-        let list=(studio.fan[String(i)] ?? []).compactMap{DockAction(rawValue:$0)}
+        let list=(studio.fan[String(i)] ?? []).compactMap{DockAction(rawValue:$0=="table" ? "filterAtlas":$0)}
         return list.count==3 ? list:DockAction.initial[i]
     }
     func slotTool(_ tab:Int,_ index:Int)->ProjectTool?{
@@ -53,6 +53,22 @@ extension Store{
         slots[key]=id
         studio.toolSlots=slots
     }
+    func showDataCatalog(){
+        if panel == .screen(.dataCatalog) {return}
+        if case .screen(.catalogTable)=panel,history.last == .screen(.dataCatalog) {back();return}
+        panel=nil
+        tab=3
+        catalogSearch="";catalogFolded=[]
+        panel = .screen(.dataCatalog)
+    }
+    // Returning after a drag cancels. A stationary release is the Atlas shortcut.
+    func finishDockHold(tab i:Int,result:DockMenu.Result?) {
+        switch result {
+        case .catalog:showDataCatalog()
+        case .slot(let slot):runSlot(i,slot)
+        case nil:break
+        }
+    }
     func runSlot(_ i:Int,_ j:Int){
         if let w=slotTool(i,j){panel=nil;panel = .screen(.custom(w.id));return}
         runDock((dockChoices(i)+[.search])[j])
@@ -67,7 +83,7 @@ extension Store{
         if panel != nil{panel=nil}
         else if i==tab{
             topSignal+=1
-            if i==3 {table=nil;focusDate=dayStart(now);atlasMode=0}
+            if i==3 {openAtlas()}
         }
         tab=i
     }
@@ -83,7 +99,10 @@ extension Store{
         case .post:panel = .write(.memory,nil)
         case .account:panel = .mix
         case .mode:tab=2;feedMode=(feedMode+1)%4
-        case .calendar,.table,.queries:openAtlas();atlasMode=action == .calendar ? 0:action == .table ? 1:2
+        case .calendar,.queries,.filterAtlas:
+            table=nil;tab=3
+            if action == .filterAtlas {atlasFilterOpen=true}
+            else {atlasMode=action == .calendar ? 0:1}
         case .tracks:panel = .tracks
         case .changes:panel = .screen(.changes)
         case .prefs:panel = .settings
@@ -96,52 +115,107 @@ extension Store{
         }
     }
 }
+// The menu has no persisted state. Only a recognized long press can start tracking.
+struct DockMenu: Equatable {
+    private enum Mode:Equatable {case closed,tracking(Int),pinned(Int)}
+    private var mode=Mode.closed
+    private(set) var moved=false
+    private(set) var hot:Int?
+    var opened:Int? {
+        switch mode {case .closed:return nil;case .tracking(let i),.pinned(let i):return i}
+    }
+    var tracking:Bool {if case .tracking=mode{return true};return false}
+    mutating func close(){self=DockMenu()}
+    mutating func pin(_ tab:Int){
+        close()
+        mode = .pinned(tab)
+    }
+    mutating func track(_ tab:Int,dragged:Bool,target:Int?){
+        if mode == .closed {mode = .tracking(tab)}
+        guard mode == .tracking(tab) else{return}
+        moved = moved || dragged
+        hot=target
+    }
+    mutating func cancelTouch(){if tracking {close()}}
+    enum Result:Equatable {case catalog,slot(Int)}
+    static func destination(_ tab:Int,dragged:Bool,target:Int?)->Result? {
+        if dragged {return target.map(Result.slot)}
+        return tab==3 ? .catalog:nil
+    }
+    mutating func release(_ tab:Int,dragged:Bool,target:Int?)->Result? {
+        guard mode == .tracking(tab) else{return nil}
+        let didMove=moved || dragged
+        close()
+        if !didMove && tab != 3 {pin(tab)}
+        return Self.destination(tab,dragged:didMove,target:target)
+    }
+}
+
 struct Dock:View{
     @EnvironmentObject var s:Store
-    let icons=["bubble.left","square.grid.2x2","safari","tablecells","person"]
-    @State private var pressing:Int?
-    @State private var opened:Int?
-    @State private var hot:Int?
+    let icons=["bubble.left","square.grid.2x2","safari","tray.full","person"]
+    @State private var menu=DockMenu()
     @State private var dragTarget:Int?
-    @State private var timer:Task<Void,Never>?
-    @State private var moved=false
+    @GestureState private var holding=false
+    @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) var reduce
     func haptic(){
         #if os(iOS)
         if !s.book.quiet{UISelectionFeedbackGenerator().selectionChanged()}
         #endif
     }
-    func cancel(){timer?.cancel();pressing=nil;opened=nil;hot=nil;moved=false}
+    func cancel(){menu.close()}
     func points(_ i:Int,_ width:CGFloat)->[CGPoint]{
         let x=(CGFloat(i)+0.5)*width/5
         let mid=max(112,min(width-112,x))
         return [CGPoint(x:mid-74,y:-63),CGPoint(x:mid,y:-103),CGPoint(x:mid+74,y:-63),CGPoint(x:mid,y:-191)]
     }
+    private func motion(_ v:DragGesture.Value?,_ i:Int,_ width:CGFloat)->(moved:Bool,target:Int?){
+        guard let v else{return (false,nil)}
+        let moved=abs(v.translation.height)+abs(v.translation.width)>12
+        let found=points(i,width).firstIndex{hypot($0.x-v.location.x,$0.y-v.location.y)<37}
+        return (moved,found)
+    }
     func gesture(_ i:Int,_ width:CGFloat)->some Gesture{
-        DragGesture(minimumDistance:0,coordinateSpace:.named("lifeDock")).onChanged{v in
-            if pressing==nil{
-                pressing=i;moved=false;hot=nil
-                timer=Task{@MainActor in
-                    try? await Task.sleep(nanoseconds:315_000_000)
-                    if !Task.isCancelled && pressing==i{
-                        withAnimation(reduce || s.book.quiet ? nil:.easeOut(duration:0.12)){opened=i};haptic()
-                    }
+        let hold=LongPressGesture(minimumDuration:0.35,maximumDistance:12)
+            .sequenced(before:DragGesture(minimumDistance:0,coordinateSpace:.named("lifeDock")))
+            .updating($holding){value,active,_ in
+                if case .second(true,_)=value {active=true}
+            }
+            .onChanged{value in
+                guard phase == .active,case .second(true,let drag)=value else{return}
+                let hit=motion(drag,i,width)
+                let first=menu.opened==nil
+                let previous=menu.hot
+                withAnimation(!first || reduce || s.book.quiet ? nil:.easeOut(duration:0.12)){
+                    menu.track(i,dragged:hit.moved,target:hit.target)
                 }
+                if first || (hit.target != nil && previous != hit.target) {haptic()}
             }
-            if abs(v.translation.height)+abs(v.translation.width)>12 {moved=true}
-            if opened==i{
-                let loc=v.location
-                let found=points(i,width).firstIndex{hypot($0.x-loc.x,$0.y-loc.y)<37}
-                if found != hot {hot=found;if found != nil{haptic()}}
-            }
-        }.onEnded{v in
-            let target=hot,wasOpen=opened==i
-            if wasOpen && !moved {pressing=nil;return}
-            let tapped = !moved
-            cancel()
-            if wasOpen,let target{s.runSlot(i,target)}
-            else if tapped{s.selectTab(i)}
+        func finish(_ drag:DragGesture.Value?) {
+            guard phase == .active else{cancel();return}
+            let hit=motion(drag,i,width)
+            s.finishDockHold(tab:i,result:menu.release(i,dragged:hit.moved,target:hit.target))
         }
+        func select() {
+            guard phase == .active else{return}
+            cancel()
+            s.selectTab(i)
+        }
+        #if os(macOS)
+        // On macOS an exclusive long-press sequence can consume a short mouse click.
+        // Decide once on release so a successful hold never switches tabs as well.
+        return hold.simultaneously(with:TapGesture()).onEnded { value in
+            if case .second(true,let drag)? = value.first {finish(drag)}
+            else if value.second != nil {select()}
+            else {cancel()}
+        }
+        #else
+        return hold.onEnded {value in
+            guard case .second(true,let drag)=value else{cancel();return}
+            finish(drag)
+        }.exclusively(before:TapGesture().onEnded{select()})
+        #endif
     }
     @ViewBuilder func wheel(_ i:Int,_ width:CGFloat)->some View{
         let options=s.dockChoices(i)+[.search]
@@ -152,14 +226,23 @@ struct Dock:View{
             let w=s.slotTool(i,j)
             Button{cancel();s.runSlot(i,j)}label:{
                 VStack(spacing:6){
-                    Glyph(w==nil ? action.info.0:"square.grid.2x2",17).foregroundStyle(hot==j ? Color.white:Color.ink).frame(width:44,height:44)
-                        .background(hot==j ? Color.ink:Color.white,in:Circle()).overlay(Circle().stroke(Color.rule,lineWidth:0.8))
+                    Glyph(w==nil ? action.info.0:"square.grid.2x2",17).foregroundStyle(menu.hot==j ? Color.white:Color.ink).frame(width:44,height:44)
+                        .background(menu.hot==j ? Color.ink:Color.white,in:Circle()).overlay(Circle().stroke(Color.rule,lineWidth:0.8))
                     Text(w?.name ?? action.name(s.en)).font(.system(size:11.5)).lineLimit(1)
                 }.frame(width:71,height:72)
-            }.scaleEffect(hot==j ? 1.08:1).position(coords[j])
+            }.scaleEffect(menu.hot==j ? 1.08:1).position(coords[j])
         }
-        Button{cancel()}label:{Glyph("xmark",15).foregroundStyle(.white).frame(width:41,height:41).background(Color.ink,in:Circle())}
-        .position(x:(CGFloat(i)+0.5)*width/5,y:25)
+        let origin=(CGFloat(i)+0.5)*width/5
+        if i==3 && !menu.moved {
+            Text(s.tr("全部数据","All data")).font(.system(size:12.5,weight:.medium))
+                .position(x:origin,y:-16).allowsHitTesting(false)
+            Button{cancel();s.showDataCatalog()}label:{
+                Glyph("tray.full.fill",17).foregroundStyle(.white).frame(width:41,height:41).background(Color.ink,in:Circle())
+            }.position(x:origin,y:25).accessibilityLabel(s.tr("全部数据","All data"))
+        } else {
+            Button{cancel()}label:{Glyph("xmark",15).foregroundStyle(.white).frame(width:41,height:41).background(Color.ink,in:Circle())}
+                .position(x:origin,y:25).accessibilityLabel(s.tr("取消","Cancel"))
+        }
     }
     var body:some View{
         GeometryReader{g in
@@ -177,16 +260,28 @@ struct Dock:View{
                         .contentShape(Rectangle()).gesture(gesture(i,g.size.width))
                         .accessibilityElement(children:.ignore).accessibilityLabel(s.tabNames[i]).accessibilityAddTraits(.isButton)
                         .accessibilityAction{s.selectTab(i)}
-                        .accessibilityAction(named:Text(s.tr("快捷方式","Shortcuts"))){opened=i}
+                        .accessibilityActions {
+                            if i==3 { Button(s.tr("全部数据","All data")){cancel();s.showDataCatalog()} }
+                        }
+                        .accessibilityAction(named:Text(s.tr("快捷方式","Shortcuts"))){
+                            if phase == .active {menu.pin(i)}
+                        }
                         .dropDestination(for:String.self){items,_ in
                             guard let text=items.first,text.hasPrefix(s.dragKey),let id=UUID(uuidString:String(text.dropFirst(s.dragKey.count))),s.item(id) != nil else{return false}
                             s.take(id,to:i);return true
                         }isTargeted:{over in if over{dragTarget=i}else if dragTarget==i{dragTarget=nil}}
                     }
                 }
-                if let i=opened{ZStack{wheel(i,g.size.width)}.allowsHitTesting(pressing==nil)}
+                if phase == .active,let i=menu.opened {
+                    ZStack{wheel(i,g.size.width)}.allowsHitTesting(!menu.tracking)
+                }
             }.frame(width:g.size.width,height:49,alignment:.topLeading).coordinateSpace(name:"lifeDock")
-        }.frame(height:49).onDisappear{cancel()}
+        }.frame(height:49)
+        .onChange(of:holding){_,active in if !active {menu.cancelTouch()}}
+        .onChange(of:phase,initial:true){_,_ in cancel();dragTarget=nil}
+        .onChange(of:s.tab){_,_ in cancel()}
+        .onChange(of:s.panel){_,_ in cancel()}
+        .onDisappear{cancel()}
     }
 }
 

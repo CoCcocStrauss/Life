@@ -2,8 +2,8 @@ import SwiftUI
 
 extension Store {
     func related(_ m:Item)->[Item]{
-        let direct=Set([m.link,m.reference,m.replyTo].compactMap{$0}+(m.tied ?? []))
-        return book.entries.filter{a in a.id != m.id && (direct.contains(a.id) || a.link==m.id || a.reference==m.id || a.replyTo==m.id || a.tied?.contains(m.id)==true)}
+        let direct=Set([m.link,m.reference,m.replyTo].compactMap{$0}+(m.tied ?? [])+(m.receipt?.targets ?? []))
+        return book.entries.filter{a in a.id != m.id && (direct.contains(a.id) || a.link==m.id || a.reference==m.id || a.replyTo==m.id || a.tied?.contains(m.id)==true || a.receipt?.targets.contains(m.id)==true)}
     }
     func toggleLink(_ a:UUID,_ b:UUID){
         guard a != b,item(a) != nil,item(b) != nil else{return}
@@ -64,6 +64,7 @@ struct LinksPage:View{
                         }
                     }
                     Divider()
+                    if m.kind == .expense || m.visitState == .met {AtlasInferredLinks(record:m)}
                     ForEach(s.related(m)){other in
                         Button{s.push(.screen(.related(other.id)))}label:{
                             HStack{Glyph(other.kind.icon,16);Text(other.display(s.en)).lineLimit(2);Spacer();Text(shortDate(other.date,s.en)).font(.caption);Glyph("chevron.right",10)}.frame(minHeight:40)
@@ -169,7 +170,7 @@ struct FindPage:View{
                         ForEach(Desk.all.filter{($0.cn+" "+$0.english).localizedCaseInsensitiveContains(q)}){d in
                             Line5(icon:d.symbol,text:d.title(s.en)){s.openTool(d)}
                         }
-                        ForEach(s.book.entries.reversed().filter{$0.kind != .chat && $0.file?.desk != "therapy" && $0.searchKey.localizedCaseInsensitiveContains(q)}){m in CabinetRow(m:m)}
+                        ForEach(s.book.entries.reversed().filter{$0.kind != .chat && $0.file?.desk != "therapy" && $0.file?.desk != "letter" && $0.privateNote != true && $0.searchKey.localizedCaseInsensitiveContains(q)}){m in CabinetRow(m:m)}
                     }else{
                         ForEach(s.serviceGroups){g in if let k=g.room{Line5(icon:k.areaSymbol,text:k.serviceTitle(s.en)){s.push(.section(k))}}}
                     }
@@ -179,3 +180,35 @@ struct FindPage:View{
     }
 }
 
+struct AtlasInferredLinks:View {
+    @EnvironmentObject var s:Store
+    let record:Item
+    var candidates:[AtlasRow] {
+        guard !record.hidden else{return []}
+        let index=AtlasIndex(s.book.entries,now:s.now)
+        let bills=record.kind == .expense ? [record] : index.entries.filter{$0.kind == .expense && sameDay($0.date,record.date)}
+        return bills.compactMap {bill in
+            guard let match=index.matches(bill).first,match.evidence == .inferred,
+                  record.kind == .expense || match.visit.id==record.id else{return nil}
+            return AtlasRow(item:bill,match:match,value:Double(bill.cents ?? 0),date:bill.date)
+        }
+    }
+    var body:some View{
+        ForEach(candidates){row in
+            if let meet=row.match?.visit {
+                let other=record.kind == .expense ? meet:row.item
+                HStack(spacing:7){
+                    Button{s.push(.screen(.related(other.id)))}label:{
+                        VStack(alignment:.leading,spacing:4){
+                            Text(other.display(s.en)).lineLimit(1)
+                            Text(s.tr("自动匹配","Auto match")).font(.system(size:12)).foregroundStyle(Color.sub)
+                        }
+                    }
+                    Spacer()
+                    IconKey("xmark",s.tr("排除","Exclude"),13){s.reviewAtlas(row,accept:false)}
+                    IconKey("checkmark",s.tr("确认关联","Link"),14){s.reviewAtlas(row,accept:true)}
+                }
+            }
+        }
+    }
+}

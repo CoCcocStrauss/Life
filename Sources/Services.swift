@@ -29,16 +29,18 @@ enum ServiceGroup:Int,CaseIterable,Identifiable {
         }
     }
     func title(_ en:Bool)->String{
+        if self == .money{return en ? "Daily life":"生活"}
+        if self == .words{return en ? "Notebook":"手记"}
         if let room {return room.serviceTitle(en)}
         return self == .keep ? (en ? "Library":"收藏与心愿"):(en ? "Current projects":"阶段工具")
     }
     var available:[String]{
         switch self {
         case .people:return ["visit","birthday","gift","map"]
-        case .items:return ["closet","location","borrow","stock"]
-        case .health:return ["measure","symptom","doctor","mood"]
+        case .items:return ["closet","stock"]
+        case .health:return ["measure","symptom","doctor"]
         case .money:return ["expense","budget","subscription","balances"]
-        case .words:return ["journal","decision","lesson","letter"]
+        case .words:return ["journal"]
         default:return []
         }
     }
@@ -46,7 +48,9 @@ enum ServiceGroup:Int,CaseIterable,Identifiable {
 extension Store{
     var serviceGroups:[ServiceGroup]{
         let saved=(book.groupOrder ?? []).compactMap(ServiceGroup.init(rawValue:))
-        return (saved+ServiceGroup.allCases.filter{!saved.contains($0)})
+        let order:[ServiceGroup]=[.health,.money,.words,.projects]
+        let arranged=saved.filter{order.contains($0)}
+        return arranged+order.filter{!arranged.contains($0)}
     }
     func serviceDoors(_ group:ServiceGroup)->[Desk]{
         let allowed=group.available
@@ -67,7 +71,6 @@ struct ToolFace:View{
 }
 struct PortalPage:View {
     @EnvironmentObject var s:Store
-    @State var folded=Set<ServiceGroup>()
     var body:some View{
         ScrollView{
             LazyVStack(alignment:.leading,spacing:0){
@@ -76,35 +79,65 @@ struct PortalPage:View {
                 }
                 ForEach(s.serviceGroups){group in
                     section(group)
-                    Divider()
+                    Color.clear.frame(height:10)
                 }
             }.padding(.horizontal,18).padding(.bottom,16)
         }
     }
-    @ViewBuilder func section(_ group:ServiceGroup)->some View{
-        let doors=s.serviceDoors(group)
-        HStack(spacing:8){
-            if let room=group.room{
-                Button{s.panel = .section(room)}label:{
-                    HStack(spacing:7){Text(group.title(s.en)).font(.system(size:14.5,weight:.semibold));Glyph("chevron.right",10,.medium);Spacer()}.frame(height:42)
-                }.contextMenu{Button(s.tr("编辑快捷方式","Edit shortcuts")){s.panel = .layout(room)}}
-            }else{
-                Button{s.push(.screen(group == .keep ? .library:.studio))}label:{HStack{Text(group.title(s.en)).font(.system(size:14.5,weight:.semibold));Glyph("chevron.right",10);Spacer()}}
+    func tile(_ icon:String,_ cn:String,_ en:String,_ destination:Panel)->some View {
+        Button{s.push(destination)}label:{ToolFace(icon,s.tr(cn,en))}
+    }
+    func section(_ group:ServiceGroup)->some View{
+        VStack(alignment:.leading,spacing:14) {
+            HStack {
+                Text(group.title(s.en)).font(.system(size:15,weight:.semibold))
+                Spacer()
+                if group == .health {
+                    Button(s.tr("健康管理","Health plan")){s.push(.screen(.health))}.font(.system(size:12.5))
+                }
+            }.frame(minHeight:34)
+            switch group{
+            case .health:DoorGrid(items:s.serviceDoors(.health))
+            case .money:
+                HStack(spacing:0){
+                    tile("creditcard","账本","Ledger",.section(.finance))
+                    tile("tshirt","衣柜","Wardrobe",.screen(.family("closet")))
+                    tile("shippingbox","库存","Supplies",.screen(.family("stock")))
+                    tile("person.2","好友簿","Friends",.section(.people))
+                }
+            case .words:
+                HStack(spacing:0){
+                    tile("book","日记","Journal",.list(.journal))
+                    tile("books.vertical","豆花","Douhua",.screen(.family("media")))
+                    tile("heart","心愿","Wishes",.section(.wish))
+                    tile("bookmark","收藏","Saved",.section(.clips))
+                }
+            case .projects:ProjectDoors()
+            default:EmptyView()
             }
-            if group == .health{
-                Button{s.push(.screen(.health))}label:{HStack(spacing:5){Text(s.tr("健康管理","Plans"));Glyph("chevron.right",10)}.font(.system(size:12)).frame(height:42)}
-            }else{
-                IconKey(folded.contains(group) ? "plus":"minus",s.tr("收起或展开","Collapse or expand"),12){
-                    withAnimation(.easeOut(duration:0.16)){if !folded.insert(group).inserted{folded.remove(group)}}
-                }.padding(.trailing,-10)
+        }.padding(.bottom,16)
+    }
+}
+struct ModeRow:View {
+    let titles:[String]
+    @Binding var selection:Int
+    @Namespace private var motion
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    var body:some View {
+        HStack(spacing:0) {
+            ForEach(titles.indices,id:\.self){i in
+                Button {
+                    withAnimation(reduce ? nil:.easeOut(duration:0.16)){selection=i}
+                }label:{
+                    Text(titles[i]).font(.system(size:13.5,weight:i==selection ? .semibold:.regular))
+                        .foregroundStyle(i==selection ? Color.ink:Color.sub)
+                        .lineLimit(1).minimumScaleFactor(0.82).padding(.horizontal,10)
+                        .frame(height:31)
+                        .background {
+                            if selection==i {Capsule().fill(Color.fog).matchedGeometryEffect(id:"active",in:motion)}
+                        }.frame(maxWidth:.infinity,minHeight:39).contentShape(Rectangle())
+                }.accessibilityAddTraits(i==selection ? .isSelected:[])
             }
-        }
-        if !folded.contains(group) {
-            if group == .keep {
-                LibraryDoors().padding(.bottom,10)
-            }else if group == .projects{
-                ProjectDoors().padding(.bottom,10)
-            }else if !doors.isEmpty {DoorGrid(items:doors).padding(.bottom,11)}
         }
     }
 }
@@ -115,7 +148,7 @@ struct ToolModes:View {
     var body:some View{
         ScrollViewReader{reader in
             ScrollView(.horizontal,showsIndicators:false){
-                HStack(spacing:22){
+                HStack(spacing:titles.count > 3 ? 15:22){
                     ForEach(titles.indices,id:\.self){i in
                         Button{choice=i}label:{
                             Text(titles[i]).font(.system(size:14,weight:choice==i ? .semibold:.regular))
@@ -188,7 +221,7 @@ struct Arrange:View {
                 }
                 ForEach(Array(s.serviceGroups.enumerated()),id:\.element.id){i,g in
                     HStack{
-                        if let k=g.room{
+                        if let k=g.room,g == .health{
                             Button{s.push(.layout(k))}label:{HStack{Text(g.title(s.en));Glyph("chevron.right",10);Spacer()}.frame(height:40)}
                         }else {Text(g.title(s.en));Spacer()}
                         IconKey("arrow.up",s.tr("上移","Move up"),14){move(i,-1)}.opacity(i==0 ? 0:1)

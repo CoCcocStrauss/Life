@@ -7,7 +7,7 @@ extension Store {
         let day=date.date ?? (another ? d.day:nil) ?? now
         let followDay=["明天呢","后天呢","那今天呢","那明天呢","昨天呢","今天呢","tomorrow","and tomorrow","today"].contains(q)
         let scheduleWords=["待办","有啥安排","有什么安排","有什么事","要干嘛","做什么","该干啥","还剩什么","还剩几件","还没做","要做啥","要做什么","有啥事","忙什么","有什么计划","做了什么","完成了什么","有什么要","我的安排","我今天有什么","今天有啥","明天有啥","my day","my agenda","my tasks","what's next","what do i have","my schedule"]
-        if another || action=="today" || action=="tomorrow" || (followDay && d.topic=="agenda") || q.hasAny(scheduleWords) && q.count<65 && !q.hasAny(["穿什么","天气","温度"]) {
+        if another || action=="today" || action=="tomorrow" || (followDay && d.topic=="agenda") || q.hasAny(scheduleWords) && !SkillPolicy.explicitAction(raw) && q.count<65 && !q.hasAny(["穿什么","天气","温度"]) {
             let lane=tracks.first{q.contains($0.title(en).folded)}
             let all=planned(day).filter{lane==nil || $0.track==lane?.id}
             let completed=q.hasAny(["做了什么","完成了什么","做完了什么"])
@@ -149,9 +149,16 @@ extension Store {
         }
         if action=="listen" || q.hasAny(["听我说","只想说说","不想听建议","不想要建议","不想被管","别教我","just listen"]) {
             d.listening=true
+            if action==nil,remoteEnabled,raw.count>12,MasterContext.allowed(raw),!PersonalReading.decline(q) {
+                generateConversation(raw,d);return
+            }
             respond("嗯，我听着。","I’m listening.",d);return
         }
         if q.hasAny(["给点建议","你觉得呢","你说呢","怎么办","怎么做","建议一下","what do you think"]) {d.listening=false}
+        if action==nil && remoteEnabled {
+            d.source=initial.source;d.scope=initial.scope
+            generateConversation(raw,d);return
+        }
         let nickname=book.name.isEmpty ? "":"，"+book.name
         if ["hi","hey","hello","master","你好","嗨","哈喽","在吗","在不在","早安","早","晚上好","早上好","在嘛"].contains(q) {
             if q.hasPrefix("在") && d.turn % 2==0 {respond("在呢。","Right here.",d);return}

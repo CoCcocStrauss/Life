@@ -7,6 +7,21 @@ enum VisitState:Int,CaseIterable {
     }
 }
 extension Item {
+    // One event, shared by every attendee. Older single-person rows need no migration.
+    var attendees:[String] {
+        var seen=Set<String>()
+        return ([person]+(file?.additionalGuests ?? [])).map(\.clean).filter{!$0.isEmpty && seen.insert($0.folded).inserted}
+    }
+    var attendeeLabel:String {attendees.joined(separator:"、")}
+    func hasPerson(_ key:String)->Bool {
+        person.folded==key.folded || file?.additionalGuests?.contains(where:{$0.folded==key.folded})==true
+    }
+    mutating func setAttendees(_ values:[String]) {
+        var seen=Set<String>()
+        let names=values.map(\.clean).filter{!$0.isEmpty && seen.insert($0.folded).inserted}
+        person=names.first ?? ""
+        file?.additionalGuests=names.count>1 ? Array(names.dropFirst()):nil
+    }
     var visitState:VisitState? {
         if kind == .meet {return done ? nil:.idea}
         if file?.desk=="want" {return done ? nil:.idea}
@@ -65,12 +80,14 @@ struct AppointmentEditor:View{
     @State var memo:String
     @State var discussed:Bool
     @State var when:Date
+    @State private var together:String
     @State var delete=false
     var old:Item?
     init(store:Store,id:UUID?,name:String,initial:VisitState){
         let original=store.item(id)
         let v=store.visitDraft(original,name:name,stage:initial)
         old=original
+        _together=State(initialValue:v.attendeeLabel)
         _m=State(initialValue:v)
         _state=State(initialValue:initial)
         _intro=State(initialValue:v.file?.intro ?? false)
@@ -84,7 +101,8 @@ struct AppointmentEditor:View{
         PaperField(hint,text,n)
     }
     var body:some View {
-        let earlier=s.withPerson(m.person.clean).filter{$0.id != m.id && !$0.pendingTopic.isEmpty && $0.pendingTopic.clean.folded != topic.clean.folded && $0.visitState != .date}
+        let guests=together.components(separatedBy:CharacterSet(charactersIn:"、，,;；")).map{ $0.clean }.filter{!$0.isEmpty}
+        let earlier=s.withPerson(guests.first ?? "").filter{$0.id != m.id && !$0.pendingTopic.isEmpty && $0.pendingTopic.clean.folded != topic.clean.folded && $0.visitState != .date}
         let topics=earlier.reduce(into:[Item]()){out,m in if !out.contains(where:{$0.pendingTopic.clean.folded==m.pendingTopic.clean.folded}){out.append(m)}}
         VStack(spacing:10){
             ToolModes(titles:VisitState.allCases.map{$0.label(s.en)},choice:Binding(get:{state.rawValue},set:{state=VisitState(rawValue:$0) ?? state})).onChange(of:state){_,next in
@@ -94,7 +112,7 @@ struct AppointmentEditor:View{
             ScrollView{
                 VStack(alignment:.leading,spacing:3){
                     HStack{
-                        PaperTitle(hint:s.tr("和谁","With"),text:$m.person)
+                        PaperTitle(hint:s.tr("和谁","With"),text:$together)
                         if state == .idea || intro && state != .met {
                             Button{intro.toggle()}label:{Label(s.tr("还没认识","Not yet met"),systemImage:intro ? "checkmark.circle.fill":"circle").font(.system(size:12)).fixedSize()}.padding(.bottom,7)
                         }
@@ -126,9 +144,9 @@ struct AppointmentEditor:View{
             HStack{
                 if old != nil {IconKey("trash",s.tr("删除","Delete"),16){delete=true}}
                 Spacer()
-                let valid = !m.person.clean.isEmpty && (state != .met || when <= Date().addingTimeInterval(60))
+                let valid = !guests.isEmpty && (state != .met || when <= Date().addingTimeInterval(60))
                 Button{
-                    m.person=s.canon(m.person.clean);m.text=m.text.clean
+                    m.setAttendees(guests.map{s.canon($0)});m.text=m.text.clean
                     m.stage=state.rawValue;m.date=state == .idea ? old?.date ?? Date():when;m.english=nil
                     if m.text.isEmpty || VisitState.allCases.map({$0.label(s.en)}).contains(m.text) {m.text=state.label(false);m.english=state.label(true)}
                     m.file?.topic=topic.clean;m.file?.discussed=state == .met && discussed
@@ -168,7 +186,7 @@ struct MeetupList:View{
                             HStack(spacing:10){
                                 Glyph(m.visitState == .date ? "calendar":m.visitState == .met ? "checkmark.circle":"circle.dashed",16)
                                 VStack(alignment:.leading,spacing:4){
-                                    Text(m.person).fontWeight(.medium)
+                                    Text(m.attendeeLabel).fontWeight(.medium)
                                     let line=m.pendingTopic.isEmpty ? m.display(s.en):m.pendingTopic
                                     if line != m.person {Text(line).font(.system(size:12)).foregroundStyle(Color.sub).lineLimit(2)}
                                 }

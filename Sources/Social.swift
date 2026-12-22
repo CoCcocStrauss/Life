@@ -15,6 +15,9 @@ extension Store {
         if UUID(uuidString:id) != nil {return "@local_"+id.prefix(5).lowercased()}
         return "@"+id
     }
+    func visibleReplies(to id:UUID) -> [Item] {
+        book.entries.filter { $0.replyTo == id && visible($0) && !$0.hidden && active($0.track) && !voice(resolved($0).actor).muted }
+    }
     func replyTo(_ parent:UUID,_ text:String){
         guard let origin=item(parent),!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
         var m=Item(kind:.memory,text:text,mine:true,replyTo:origin.id)
@@ -32,7 +35,7 @@ struct Wall:View {
                 Byline(id:key)
                 VStack(alignment:.leading,spacing:4) {
                     Text(s.handle(key)).font(.system(size:13,weight:.medium))
-                    Text(String(posts.count)+s.tr(" 条动态"," posts")).font(.system(size:12)).foregroundStyle(Color.sub)
+                    Text(String(posts.count)+s.tr(" 条动态",posts.count == 1 ? " post":" posts")).font(.system(size:12)).foregroundStyle(Color.sub)
                 }
                 Spacer()
                 if key != "me" {
@@ -70,7 +73,7 @@ struct ThreadView:View {
                 }
                 FeedRow(item:original,conversation:original.kind == .chat && !original.hidden && !s.voice(original.actor).muted,inThread:true)
                 Divider()
-                ForEach(s.book.entries.filter{$0.replyTo==original.id}){ m in
+                ForEach(s.visibleReplies(to:original.id)){ m in
                     FeedRow(item:s.resolved(m),conversation:false)
                     Divider()
                 }

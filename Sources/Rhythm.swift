@@ -48,6 +48,30 @@ struct Boundary:Codable,Identifiable,Equatable {
     var minute:Int
     var enabled=false
     var later:Date?
+    var weekdays:Set<Int>?
+    var track:UUID?
+    var notify:Bool?
+    var resumeAt:Date?
+    static let work:Set<Int>=[2,3,4,5,6]
+    static let rest:Set<Int>=[1,7]
+    static let daily=Set(1...7)
+    static let order=[2,3,4,5,6,7,1]
+    static func labels(_ en:Bool)->[String] { en ? ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]:["日","一","二","三","四","五","六"] }
+    var days:Set<Int>{weekdays ?? Self.daily}
+    func cadence(_ en:Bool)->String {
+        if days==Self.daily {return en ? "Daily":"每天"}
+        if days==Self.work {return en ? "Workdays":"工作日"}
+        if days==Self.rest {return en ? "Days off":"休息日"}
+        return Self.order.filter{days.contains($0)}.map{Self.labels(en)[$0-1]}.joined(separator:" ")
+    }
+    func occurs(_ day:Date,overrides:[String:Bool]?)->Bool {
+        let dayNumber=Calendar.current.component(.weekday,from:day)
+        if let work=overrides?[ymd(day)] {
+            if days==Self.work {return work}
+            if days==Self.rest {return !work}
+        }
+        return days.contains(dayNumber)
+    }
     func title(_ en:Bool)->String {en ? alt ?? name : name}
     func due(_ day:Date)->Date {
         let at = Calendar.current.date(bySettingHour:minute/60,minute:minute%60,second:0,of:day) ?? day
@@ -85,6 +109,11 @@ extension Item {
 
 extension Book {
     mutating func prepare(){
+        // 0.5 embedded the selected task title in the second paragraph.
+        for i in entries.indices where entries[i].special == "digest" && entries[i].text.contains("\n\n接下来轮到「") {
+            entries[i].text = entries[i].text.components(separatedBy: "\n\n")[0]
+            entries[i].english = entries[i].english?.components(separatedBy: "\n\n").first
+        }
         guard tracks == nil else {return}
         let career=Track(name:"实习申请",alt:"Internships",icon:"briefcase",since:shiftDay(Date(),-35))
         let study=Track(name:"论文",alt:"Thesis",icon:"graduationcap",pace:.keep,since:shiftDay(Date(),-55))
@@ -174,16 +203,23 @@ extension Store {
                 let interviews=apps.filter{($0.stage ?? 0)==2 || ($0.stage ?? 0)==3}.count
                 let offers=apps.filter{$0.stage==3}.count
                 let recap=apps.isEmpty ? "" : "\n\n投递 \(apps.count) 份，进入面试或录用阶段 \(interviews) 份，收到 \(offers) 份 Offer。"
-                let recapEN=apps.isEmpty ? "" : "\n\n\(apps.count) applications, \(interviews) at interview or offer stage, \(offers) offers."
+                let recapEN=apps.isEmpty ? "" : "\n\n\(apps.count) \(apps.count == 1 ? "application" : "applications"), \(interviews) at interview or offer stage, \(offers) \(offers == 1 ? "offer" : "offers")."
                 let days=max(1,(Calendar.current.dateComponents([.day],from:dayStart(t.since),to:dayStart(now)).day ?? 0)+1)
                 b.entries.append(Item(kind:.memory,text:"本账号已完成阶段性任务。\n\n陪你度过了 \(days) 天，完成了 \(count) 件事，留下了 \(mins) 分钟的专注记录。\(recap)\n\n从今天起，没划掉的那几行先放回抽屉。等下一次你想起我，我们就从那天开始。\n\n辛苦啦！",english:"This chapter is complete.\n\nWe spent \(days) days together, finished \(count) tasks and logged \(mins) minutes of focus.\(recapEN)\n\nI’ve tucked the unfinished things away. If we meet again, we’ll start from that day.\n\nTake care!",date:now,track:t.id,special:"farewell"))
             }
-            if old.pace == .closed && !t.pace.inactive {t.since=now}
+            if old.pace.inactive && !t.pace.inactive {
+                if old.pace == .closed {t.since=now}
+                for i in (b.rules ?? []).indices where b.rules?[i].track==t.id {
+                    b.rules?[i].resumeAt=now
+                    b.rules?[i].later=nil
+                }
+            }
             all[idx]=t
         } else {all.append(t)}
         b.tracks=all
         var voices=b.voices ?? [:];voices[t.id.uuidString]=voice;b.voices=voices
         book=b
+        if rules.contains(where:{$0.track==t.id}) {renewRules()}
     }
     func shelve(){
         let rows=open
@@ -208,55 +244,102 @@ extension Store {
     func response(_ rule:Boundary, on day:Date)->Item? {
         book.entries.last{$0.kind == .boundary && $0.link==rule.id && sameDay($0.date,day)}
     }
-    var dueRule:Boundary? {rules.first{$0.enabled && $0.due(now)<=now && response($0,on:now)==nil}}
+    func scheduledRules(on day:Date)->[Boundary] {
+        let exceptions=book.studio?.workdays
+        return rules.filter { r in
+            guard r.enabled,active(r.track),r.occurs(day,overrides:exceptions) else{return false}
+            if let since=r.resumeAt,r.due(day)<since,response(r,on:day)==nil{return false}
+            return true
+        }
+            .sorted { $0.due(day)<$1.due(day) }
+    }
+    var dueRule:Boundary? {scheduledRules(on:now).first{$0.due(now)<=now && response($0,on:now)==nil}}
     func saveRule(_ rule:Boundary) {
+        guard !rule.name.clean.isEmpty, (0..<1440).contains(rule.minute), !rule.days.isEmpty else{return}
         var all=book.rules ?? []
         if let index=all.firstIndex(where:{$0.id==rule.id}) {all[index]=rule}
         else {all.append(rule)}
         book.rules=all
-        scheduleRule(rule)
+        renewRules()
     }
-    func answer(_ rule:Boundary,_ action:Int) {
-        var r=rule
-        let later=now.addingTimeInterval(600)
-        if action==2 && sameDay(later,now) { r.later=later }
-        else {
+    func removeRule(_ id:UUID){
+        book.rules?.removeAll{$0.id==id}
+        renewRules()
+    }
+    func setWorkday(_ day:Date,_ isWork:Bool?){
+        var list=studio.workdays ?? [:]
+        list[ymd(day)]=isWork
+        studio.workdays=list
+        renewRules()
+    }
+    func answer(_ rule:Boundary,_ action:Int,at instant:Date?=nil) {
+        guard var r=scheduledRules(on:now).first(where:{$0.id==rule.id}) else{return}
+        if action==2 {
+            let later=(instant ?? now).addingTimeInterval(600)
+            guard sameDay(later,now), response(r,on:now)==nil else{return}
+            r.later=later
+        } else {
             r.later=nil
-            if let old=response(rule,on:now) {
-                book.entries.removeAll{$0.id==old.id}
-            } else {
+            if let old=response(r,on:now) {book.entries.removeAll{$0.id==old.id}}
+            else {
                 let parts=Calendar.current.dateComponents([.hour,.minute],from:now)
-                add(Item(kind:.boundary,text:rule.name,english:rule.alt,date:now,time:clockLabel((parts.hour ?? 0)*60+(parts.minute ?? 0)),done:action==0,link:rule.id))
+                add(Item(kind:.boundary,text:r.name,english:r.alt,date:now,time:clockLabel((parts.hour ?? 0)*60+(parts.minute ?? 0)),done:action==0,link:r.id,track:r.track))
             }
         }
         saveRule(r)
     }
-    func scheduleRule(_ rule:Boundary){
+    func reminderQueue(from date:Date)->[(Boundary,Date)] {
+        var queue=[(Boundary,Date)]()
+        for i in 0..<14 {
+            let day=shiftDay(date,i)
+            for r in scheduledRules(on:day) where r.notify != false && response(r,on:day)==nil {
+                let time=r.due(day)
+                if time>date {queue.append((r,time))}
+                if queue.count==60 {return queue}
+            }
+        }
+        return queue
+    }
+    #if os(iOS)
+    var alertPrefix:String {personal ? "life-personal-rule-":"life-demo-rule-"}
+    func clearRuleAlerts(){
+        let old=rules.flatMap { rule in (0..<14).map{"boundary-"+rule.id.uuidString+"-"+String($0)} }
+        let ids=(0..<60).map{alertPrefix+String($0)}
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers:old+ids)
+    }
+    #endif
+    func renewRules(){
         #if os(iOS)
-        let center=UNUserNotificationCenter.current()
-        let key="boundary-"+rule.id.uuidString
-        let keys=(0..<14).map{key+"-"+String($0)}
-        center.removePendingNotificationRequests(withIdentifiers:keys)
-        guard rule.enabled else {return}
-        Task {
+        guard inUse,!storageFailed,url != nil else{return}
+        let prior=reminderTask
+        prior?.cancel()
+        reminderTask=Task { [weak self] in
+            await prior?.value
+            guard let self,self.inUse,!Task.isCancelled else{return}
+            self.clearRuleAlerts()
+            let queue=self.reminderQueue(from:Date())
+            guard !queue.isEmpty else{return}
+            let center=UNUserNotificationCenter.current()
             do {
-                guard try await center.requestAuthorization(options:[.alert,.sound]) else {error=tr("仅应用内提醒","In-app reminders only");return}
-                for i in 0..<14 {
-                    guard rules.contains(rule) else {return}
-                    let day=shiftDay(Date(),i),date=rule.due(day)
-                    if date<=Date() || response(rule,on:day) != nil {continue}
-                    let n=UNMutableNotificationContent()
-                    n.title="Master";n.body=rule.title(en);n.sound = .default
-                    let parts=Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second],from:date)
-                    try await center.add(UNNotificationRequest(identifier:keys[i],content:n,trigger:UNCalendarNotificationTrigger(dateMatching:parts,repeats:false)))
+                let permission=await center.notificationSettings()
+                if permission.authorizationStatus == .notDetermined {
+                    guard try await center.requestAuthorization(options:[.alert,.sound]) else {
+                        self.error=self.tr("仅应用内提醒","In-app reminders only");return
+                    }
+                } else if permission.authorizationStatus == .denied {return}
+                for (index,pair) in queue.enumerated() {
+                    guard !Task.isCancelled,self.inUse else{return}
+                    let body=UNMutableNotificationContent()
+                    body.title="Master";body.body=pair.0.title(self.en);body.sound = .default
+                    let parts=Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second],from:pair.1)
+                    let key=self.alertPrefix+String(index)
+                    let trigger=UNCalendarNotificationTrigger(dateMatching:parts,repeats:false)
+                    try await center.add(UNNotificationRequest(identifier:key,content:body,trigger:trigger))
+                    if Task.isCancelled || !self.inUse {center.removePendingNotificationRequests(withIdentifiers:[key]);return}
                 }
-            } catch { self.error=error.localizedDescription }
+            }catch{if !Task.isCancelled {self.error=error.localizedDescription}}
         }
         #endif
     }
-}
-
-extension Store {
     func showDay(){planDate=now;scope=0;panel = .list(.task)}
-    func renewRules(){for r in rules where r.enabled {scheduleRule(r)}}
 }

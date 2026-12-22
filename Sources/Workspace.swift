@@ -1,7 +1,8 @@
 import SwiftUI
 
 enum Destination:Equatable {
-    case family(String), health, changes, studio, preferences, search, library
+    case editTrack(UUID), identity, dataCatalog, catalogTable(Extraction)
+    case family(String), health, moneyPlan, dayTypes, changes, studio, preferences, search, library
     case builder(UUID?,[UUID]), custom(UUID), customEntry(UUID,UUID?,String)
     case related(UUID), transfer(UUID,Int), link(UUID), snippets
 }
@@ -25,7 +26,10 @@ struct FieldSpec:Identifiable,Codable,Equatable{
     var id=UUID()
     var name:String
     var type=0
-    static func names(_ en:Bool)->[String]{en ? ["Text","Number","Person","Link","Date","Choice"]:["文字","数字","人物","网址","日期","选项"]}
+    var onFront:Bool?
+    var direct:Bool{[5,6,7,8,9].contains(type)}
+    var front:Bool{onFront ?? direct}
+    static func names(_ en:Bool)->[String]{en ? ["Text","Number","Person","Link","Date","Choice","Counter","Rating","Done","Stage","Amount"]:["文字","数字","人物","网址","日期","选项","加减","星级","完成","阶段","金额"]}
     var options:String=""
 }
 struct ProjectTool:Identifiable,Codable,Equatable {
@@ -38,10 +42,47 @@ struct ProjectTool:Identifiable,Codable,Equatable {
     var follows=false
     var alias=""
     var dateField:UUID?
+    // Reuse structure only. Every imported block gets a new identity, including
+    // repeated imports from the same source, so existing answers stay independent.
+    mutating func addBlocks(_ blocks:[FieldSpec]) {
+        var taken=Set(fields.map{$0.name.clean.folded})
+        for var block in blocks {
+            let base=block.name.clean
+            guard !base.isEmpty else{continue}
+            block.id=UUID();block.name=base
+            var suffix=2
+            while !taken.insert(block.name.folded).inserted {
+                block.name=base+" "+String(suffix);suffix+=1
+            }
+            fields.append(block)
+        }
+    }
+    static func templateNames(_ en:Bool)->[String]{
+        en ? ["Viewings","Applications","Blank","Measurement","Check-in","Clinic","Habit","Spending","Inventory","Wear log","Meetup","Notebook","Review","Wishlist","Saved","Places","Trip"]:["看房","申请","空白","测量","观察","就诊","习惯","收支","余量","穿着","见面","手记","评价","心愿","收藏","去处","行程"]
+    }
     static func preset(_ i:Int,_ en:Bool)->Self {
-        if i==0{return ProjectTool(name:en ? "Viewings":"看房",fields:[FieldSpec(name:en ? "Rent":"月租",type:1),FieldSpec(name:en ? "Commute":"通勤"),FieldSpec(name:en ? "Contact":"联系人",type:2)])}
-        if i==1{return ProjectTool(name:en ? "Applications":"求职",fields:[FieldSpec(name:en ? "Role":"岗位"),FieldSpec(name:en ? "Stage":"进度",type:5,options:en ? "Applied,Interview,Offer,Closed":"投递,面试,录用,结束"),FieldSpec(name:en ? "Deadline":"截止日",type:4)])}
-        return ProjectTool()
+        if i==0{return ProjectTool(name:en ? "Viewings":"看房",fields:[FieldSpec(name:en ? "Rent":"月租",type:1,onFront:true),FieldSpec(name:en ? "Commute":"通勤",onFront:true),FieldSpec(name:en ? "Contact":"联系人",type:2)])}
+        if i==1{return ProjectTool(name:en ? "Applications":"求职",fields:[FieldSpec(name:en ? "Role":"岗位"),FieldSpec(name:en ? "Stage":"进度",type:9,options:en ? "Applied,Interview,Offer,Closed":"投递,面试,录用,结束"),FieldSpec(name:en ? "Deadline":"截止日",type:4)])}
+        guard i>=3,templateNames(en).indices.contains(i) else{return ProjectTool()}
+        func f(_ type:Int,_ cn:String,_ english:String,_ options:String="",_ choices:String="")->FieldSpec{
+            FieldSpec(name:en ? english:cn,type:type,onFront:type != 0,options:en ? choices:options)
+        }
+        let note=f(0,"备注","Note"),person=f(2,"人物","With"),link=f(3,"链接","Link"),cash=f(10,"金额","Amount")
+        let star=f(7,"评分","Rating"),count=f(6,"次数","Count"),done=f(8,"完成","Done"),date=f(4,"出发日","Departure")
+        let rows:[[FieldSpec]]=[
+            [f(1,"读数","Reading"),f(0,"单位","Unit"),note],
+            [f(5,"感受","Feeling","平稳,不适,好转","Steady,Unwell,Better"),count,note],
+            [f(0,"机构","Clinic"),person,link,note],[done,count,note],
+            [cash,f(5,"类别","Type","支出,收入","Expense,Income"),note],
+            [f(6,"余量","Remaining"),f(1,"补货线","Threshold"),cash],
+            [count,f(5,"季节","Season","春,夏,秋,冬","Spring,Summer,Fall,Winter"),cash],
+            [person,f(0,"地点","Place"),note],[f(0,"正文","Entry"),person],
+            [star,f(9,"进度","Stage","想看,在看,看过","Later,Watching,Seen"),note],
+            [cash,link,f(8,"实现","Fulfilled")],[link,f(8,"读过","Read"),note],
+            [f(8,"去过","Visited"),star,person],[date,person,cash,link]
+        ]
+        let fields=rows[i-3]
+        return ProjectTool(name:templateNames(en)[i],fields:fields,style:i==16 ? 1:0,dateField:fields.first{$0.type==4}?.id)
     }
 }
 struct HealthPlan:Codable,Equatable{
@@ -69,6 +110,8 @@ struct UpdateEvent:Identifiable,Codable,Equatable{
 struct WorkspaceState:Codable,Equatable{
     var tools=[ProjectTool]()
     var plan=HealthPlan()
+    var workdays:[String:Bool]?
+    var moneyPlan:MoneyPlan?
     var alerts=[UpdateEvent]()
     var checked=[String:Date]()
     var hints=true
@@ -80,7 +123,15 @@ struct WorkspaceState:Codable,Equatable{
     var pinned=[UUID]()
     var dismissClips=[UUID]()
     var privateAtlas=false
+    var recentTables:[String]?
     var onboarding=false
+    var drafts:[String:String]?
+    var letterDraft:String?
+    var useProChat:Bool?
+    var selectedMetric:Int?
+    var peakFlowHidden:Bool?
+    var wallets:[MoneyAccount]?
+    var recentWallet:UUID?
 }
 extension Store{
     var studio:WorkspaceState{
@@ -122,8 +173,17 @@ extension Store{
     }
     func routeTitle(_ d:Destination)->String{
         switch d{
+        case .editTrack:tr("编辑主线","Edit track")
+        case .identity:tr("个人资料","Profile")
+        case .dataCatalog:tr("全部数据","All data")
+        case .catalogTable(let q):q.label(en)
+        case .family("expense"):Kind.finance.serviceTitle(en)
+        case .family("location"):Kind.things.serviceTitle(en)
+        case .family("mood"):Family.name("measure",en)
         case .family(let id):Family.name(id,en)
+        case .dayTypes:tr("调休与假期","Workdays and holidays")
         case .health:tr("健康管理","Health plans")
+        case .moneyPlan:tr("财务计划","Money plan")
         case .changes:tr("最近变化","Changes")
         case .studio:tr("阶段工具","Projects")
         case .preferences:tr("互动偏好","Interactions")
@@ -139,18 +199,15 @@ extension Store{
     }
     func didCommit(_ entry:Item,isNew:Bool){
         guard error==nil,isNew else{return}
-        if quickSource != nil{
-            quickSource=nil;composer="";seedPrice="";skipSyntax=false
-            let dest=entry.workspace.flatMap{toolByID($0)?.name} ?? entry.desk?.title(en) ?? entry.kind.title(en)
-            add(Item(kind:.chat,text:"已存入"+dest,english:"Saved in "+dest,reference:entry.id,restricted:true))
-        }
-        else if entry.file?.desk=="activity" && thread.topic=="health1"{
+        if fileFromForm(entry) {return}
+        if entry.file?.desk=="activity" && thread.topic=="health1"{
             if sameDay(entry.date,now){noteOnce("quiet",now)}
             respond("记下了，这周一共运动了 \(thisWeek.count) 次。","Logged. You have \(thisWeek.count) workouts this week.",Dialogue(),reference:entry.id)
         }
         showToast(tr("已记下","Saved"),undo:entry)
     }
     func openAtlas(_ q:Extraction?=nil,at date:Date?=nil){
+        atlasScope=AtlasScope();atlasFilterOpen=false;atlasKind="";resetAtlasQuestion()
         focusDate=dayStart(date ?? now);table=q;atlasMode=0;panel=nil;tab=3
     }
 }
@@ -159,8 +216,23 @@ struct Screen:View{
     let dest:Destination
     @ViewBuilder var body:some View{
         switch dest {
+        case .editTrack(let id):TrackEditor(id:id)
+        case .identity:IdentityEditor(book:s.book)
+        case .dataCatalog:DataCatalog()
+        case .catalogTable(let q):DataGrid(initial:q,catalog:true).padding(.horizontal,-23)
+        case .family("measure"):MetricsHome()
+        case .family("mood"):MetricsHome(start:3)
+        case .family("media"):MediaHome()
+        case .family("expense"):LedgerHome()
+        case .family("closet"):OutfitHome()
+        case .family("stock"):InventoryHome()
+        case .family("location"):ItemHome()
+        case .family("symptom"):BodyHome()
+        case .family("doctor"):VisitHome()
         case .family(let id):FamilyView(id:id)
+        case .dayTypes:WorkdayEditor()
         case .health:HealthSettings()
+        case .moneyPlan:MoneySettings(initial:s.studio.moneyPlan ?? MoneyPlan(track:s.parentTrack))
         case .changes:UpdatesView()
         case .preferences:InteractionPrefs()
         case .studio:ProjectIndex()
@@ -207,11 +279,19 @@ extension View{
 
 
 extension Panel{
+    var hasToolAction:Bool{
+        switch self{
+        case .section(.people),.section(.finance),.section(.wish),.section(.things),.list(.measure),.list(.expense),.list(.mood),.list(.application),.list(.location),.list(.journal):return true
+        case .screen(.family(let key)):return ["expense","measure","mood","media","closet","location","doctor","symptom","stock"].contains(key)
+        case .entry("closet",nil,_):return true
+        case .desk(let key):return ["decision","trip","letter","lesson","therapy"].contains(key)
+        default:return false
+        }
+    }
     var whole:Bool{
         switch self{
-        case .screen,.section,.desk,.entry,.person,.layout,.viewer,.appointment,.personAction,.list,.task,.plan,.write,.mail,.post,.wall,.tracks,.capture:return true
+        case .knowledge,.erase,.profile,.track,.rule,.cover,.screen,.section,.desk,.entry,.person,.layout,.viewer,.appointment,.personAction,.list,.task,.plan,.write,.mail,.post,.wall,.tracks,.capture:return true
         default:return false
         }
     }
 }
-

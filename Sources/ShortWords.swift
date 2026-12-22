@@ -55,8 +55,9 @@ extension Store{
 }
 struct WordPreview:View{
     @EnvironmentObject var s:Store
+    @ObservedObject var draft:ChatDraft
     var body:some View{
-        if let d=s.shortWord(s.composer),!s.skipSyntax,s.editKind == .chat{
+        if let d=s.shortWord(draft.text),!s.skipSyntax,s.editKind == .chat{
             HStack{
                 Button{s.reviewWord(d)}label:{
                     Glyph("arrow.turn.down.right",13);Text(s.wordName(d)).fontWeight(.medium)
@@ -90,3 +91,63 @@ struct WordStrip:View{
     }
 }
 
+
+extension Store {
+    // This parser requires both an actual meal and explicit two-way payment language.
+    func sharedMeal(_ text:String)->Item? {
+        let v=text.speech
+        guard !text.hasAny(["?","？"]),!v.hasAny(["吗","打算","明天","没去","想去","计划","假如","maybe","will ","tomorrow","would ","没有","多人","三人","三个","3人","还有","他们","她们"]) else{return nil}
+        let compact=text.clean.replacingOccurrences(of:#"[，,。](?:好贵啊?|有点贵|太贵了|真贵)[，,。]?(?=花了|一共)"#,with:"，",options:.regularExpression)
+        let cn=compact.match(#"^(今天|昨天|昨晚|今晚)?(?:我)?(?:和|跟|与)\s*([^，,。&、\s]{1,14}?)\s*(?:一起)?(?:去|在|出去)?((?:吃|喝|聚餐|早餐|午餐|晚餐|晚饭|午饭|早饭|咖啡|火锅|在|去|到)[^，,。0-9]{0,35}?)[，,。 ]*(?:一共|总共|花了)?[¥￥]?\s*(\d{1,10}(?:\.\d{1,2})?)\s*元?\s*(.{1,30})$"#)
+        let enMatch=v.match(#"^(today|yesterday)?[ ,]*(?:i had )?(breakfast|lunch|dinner|coffee) with ([^,0-9&]{1,25})[ ,]+[¥￥]?(\d{1,10}(?:\.\d{1,2})?)[ ,]+(.{1,34})$"#)
+        guard let a=cn ?? enMatch,let total=validPrice(a[4]),total>1 else{return nil}
+        let who=(cn==nil ? a[3]:a[2]).clean
+        let meal=(cn==nil ? a[2]:a[3]).clean
+        let tail=a[5].folded
+        guard tail.match(#"\d"#)==nil,!tail.hasAny(["别记","不要记","不记","假设","假如","如果"]) else{return nil}
+        guard !who.hasAny(["和","跟","以及"," and "]),!who.isEmpty,meal.hasAny(["吃","饭","午餐","早餐","晚餐","聚餐","咖啡","喝","火锅","餐厅","breakfast","dinner","lunch","coffee"]),
+              tail.hasAny(["我付","我先付","我垫","i paid"]),tail.hasAny(["平分","aa","各一半","split"]),!tail.hasAny(["不是","没付","还我","给我","结清","not ","还了"]) else{return nil}
+        let date=a[1].hasAny(["昨天","昨晚","yesterday"]) ? shiftDay(now,-1):now
+        let label=cn==nil ? meal.capitalized:meal
+        let person=canon(cn==nil ? (text.match(#"with ([^,0-9&]{1,25})[ ,]+"#)?[1].clean ?? who):who)
+        return Item(kind:.expense,text:label,date:date,mine:true,person:person,cents:(total+1)/2,file:Detail(desk:"expense",tag:tr("餐饮","Dining")),restricted:true,paid:total,settled:false)
+    }
+    func proposeMeal(_ bill:Item,input:UUID){
+        var d=Dialogue(topic:"captureReview",lastMessage:input)
+        if let duplicate=book.entries.first(where:{$0.kind == .expense && $0.person.folded==bill.person.folded && sameDay($0.date,bill.date) && $0.text==bill.text && $0.paid==bill.paid && $0.cents==bill.cents}){
+            d.source=duplicate.id
+            respond("这笔已经记过了。","This payment is already saved.",d,buttons:["read"],reference:duplicate.id);return
+        }
+        let visits=meetings(bill.person).filter{!$0.hidden && sameDay($0.date,bill.date) && $0.mentions("餐饮")}
+        guard visits.count<=1,let paid=bill.paid,let share=bill.cents else{saveFromChat(bill,d,ask:true);return}
+        let visit=visits.first ?? Item(kind:.people,text:bill.text,date:bill.date,mine:true,person:bill.person,stage:2,file:Detail(desk:"visit"))
+        var expense=bill;expense.tied=[visit.id]
+        if book.automaticFiling != false,visits.isEmpty,let raw=item(input)?.text,
+           let mood=PersonalReading.clauses(raw).last(where:PersonalReading.mood){
+            let feeling=Item(kind:.mood,text:mood,date:bill.date,mine:true,file:Detail(desk:"mood"),restricted:true,tied:[visit.id])
+            reviewFiling([visit,expense,feeling],origin:input,
+                         cn:"和\(bill.person)这顿你先付了 ¥\(money(paid))，每人 ¥\(money(share))。心情也一起留着吗？",
+                         english:"You paid ¥\(money(paid)) for two, ¥\(money(share)) each. Keep the mood too?")
+            return
+        }
+        d.queued=expense;d.meal=visit;d.existingMeal = !visits.isEmpty;d.filingOrigin=input
+        let label=visits.isEmpty ? "一起记到见面和账本？":"关联到「\(visit.text)」？"
+        let ask=visits.isEmpty ? "Save the meetup and payment?":"Link it to “\(visit.text)”?"
+        respond("和 \(bill.person) 的这顿你付了 ¥\(money(paid))，自己这份 ¥\(money(share))。"+label,"You paid ¥\(money(paid)) with \(bill.person). Your share is ¥\(money(share)). "+ask,d,buttons:["yes","no"])
+    }
+    func recordMeal(_ bill:Item,visit:Item,dialogue:Dialogue){
+        var d=dialogue
+        let existing=d.existingMeal==true
+        d.meal=nil;d.existingMeal=nil;d.queued=nil
+        guard item(bill.id)==nil,existing ? item(visit.id)==visit:item(visit.id)==nil else{
+            respond("约见改过了，请再核对一次。","This meetup has changed. Please check it again.",d);return
+        }
+        var b=book
+        if !existing {b.entries.append(visit)}
+        b.entries.append(bill);book=b
+        guard error==nil else{respond("没能写入本机。","I couldn't save those records.",d);return}
+        d.undo=Correction(original:nil,saved:bill,createdVisit:existing ? nil:visit)
+        d.source=bill.id;d.scope = .expense;d.topic="record"
+        respond("记好了。还要收回 ¥\(money(bill.outstanding))。","Saved. ¥\(money(bill.outstanding)) remains to collect.",d,buttons:["read","undo"],reference:bill.id,filed:[visit.id,bill.id])
+    }
+}

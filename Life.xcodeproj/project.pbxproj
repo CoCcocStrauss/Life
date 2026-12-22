@@ -1,104 +1,510 @@
 // !$*UTF8*$!
-{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
-D00000000000000000000100 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Atlas.swift; sourceTree = "<group>"; };
-D00000000000000000000200 = { isa = PBXBuildFile; fileRef = D00000000000000000000100; };
-D00000000000000000000101 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cabinet.swift; sourceTree = "<group>"; };
-D00000000000000000000201 = { isa = PBXBuildFile; fileRef = D00000000000000000000101; };
-D00000000000000000000102 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Circle.swift; sourceTree = "<group>"; };
-D00000000000000000000202 = { isa = PBXBuildFile; fileRef = D00000000000000000000102; };
-D00000000000000000000103 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionIndex.swift; sourceTree = "<group>"; };
-D00000000000000000000203 = { isa = PBXBuildFile; fileRef = D00000000000000000000103; };
-D00000000000000000000104 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Companion.swift; sourceTree = "<group>"; };
-D00000000000000000000204 = { isa = PBXBuildFile; fileRef = D00000000000000000000104; };
-D00000000000000000000105 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connections.swift; sourceTree = "<group>"; };
-D00000000000000000000205 = { isa = PBXBuildFile; fileRef = D00000000000000000000105; };
-D00000000000000000000106 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Conversation.swift; sourceTree = "<group>"; };
-D00000000000000000000206 = { isa = PBXBuildFile; fileRef = D00000000000000000000106; };
-D00000000000000000000107 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationStyle.swift; sourceTree = "<group>"; };
-D00000000000000000000207 = { isa = PBXBuildFile; fileRef = D00000000000000000000107; };
-D00000000000000000000108 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Database.swift; sourceTree = "<group>"; };
-D00000000000000000000208 = { isa = PBXBuildFile; fileRef = D00000000000000000000108; };
-D00000000000000000000109 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dialogue.swift; sourceTree = "<group>"; };
-D00000000000000000000209 = { isa = PBXBuildFile; fileRef = D00000000000000000000109; };
-D00000000000000000000110 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dock.swift; sourceTree = "<group>"; };
-D00000000000000000000210 = { isa = PBXBuildFile; fileRef = D00000000000000000000110; };
-D00000000000000000000111 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Domains.swift; sourceTree = "<group>"; };
-D00000000000000000000211 = { isa = PBXBuildFile; fileRef = D00000000000000000000111; };
-D00000000000000000000112 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Encounters.swift; sourceTree = "<group>"; };
-D00000000000000000000212 = { isa = PBXBuildFile; fileRef = D00000000000000000000112; };
-D00000000000000000000113 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Files.swift; sourceTree = "<group>"; };
-D00000000000000000000213 = { isa = PBXBuildFile; fileRef = D00000000000000000000113; };
-D00000000000000000000114 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inbox.swift; sourceTree = "<group>"; };
-D00000000000000000000214 = { isa = PBXBuildFile; fileRef = D00000000000000000000114; };
-D00000000000000000000115 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
-D00000000000000000000215 = { isa = PBXBuildFile; fileRef = D00000000000000000000115; };
-D00000000000000000000116 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Master.swift; sourceTree = "<group>"; };
-D00000000000000000000216 = { isa = PBXBuildFile; fileRef = D00000000000000000000116; };
-D00000000000000000000117 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
-D00000000000000000000217 = { isa = PBXBuildFile; fileRef = D00000000000000000000117; };
-D00000000000000000000118 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pages.swift; sourceTree = "<group>"; };
-D00000000000000000000218 = { isa = PBXBuildFile; fileRef = D00000000000000000000118; };
-D00000000000000000000119 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Paper.swift; sourceTree = "<group>"; };
-D00000000000000000000219 = { isa = PBXBuildFile; fileRef = D00000000000000000000119; };
-D00000000000000000000120 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Planner.swift; sourceTree = "<group>"; };
-D00000000000000000000220 = { isa = PBXBuildFile; fileRef = D00000000000000000000120; };
-D00000000000000000000121 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Portal.swift; sourceTree = "<group>"; };
-D00000000000000000000221 = { isa = PBXBuildFile; fileRef = D00000000000000000000121; };
-D00000000000000000000122 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Projects.swift; sourceTree = "<group>"; };
-D00000000000000000000222 = { isa = PBXBuildFile; fileRef = D00000000000000000000122; };
-D00000000000000000000123 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Requests.swift; sourceTree = "<group>"; };
-D00000000000000000000223 = { isa = PBXBuildFile; fileRef = D00000000000000000000123; };
-D00000000000000000000124 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rhythm.swift; sourceTree = "<group>"; };
-D00000000000000000000224 = { isa = PBXBuildFile; fileRef = D00000000000000000000124; };
-D00000000000000000000125 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Routine.swift; sourceTree = "<group>"; };
-D00000000000000000000225 = { isa = PBXBuildFile; fileRef = D00000000000000000000125; };
-D00000000000000000000126 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services.swift; sourceTree = "<group>"; };
-D00000000000000000000226 = { isa = PBXBuildFile; fileRef = D00000000000000000000126; };
-D00000000000000000000127 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shell.swift; sourceTree = "<group>"; };
-D00000000000000000000227 = { isa = PBXBuildFile; fileRef = D00000000000000000000127; };
-D00000000000000000000128 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortWords.swift; sourceTree = "<group>"; };
-D00000000000000000000228 = { isa = PBXBuildFile; fileRef = D00000000000000000000128; };
-D00000000000000000000129 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Social.swift; sourceTree = "<group>"; };
-D00000000000000000000229 = { isa = PBXBuildFile; fileRef = D00000000000000000000129; };
-D00000000000000000000130 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialIntents.swift; sourceTree = "<group>"; };
-D00000000000000000000230 = { isa = PBXBuildFile; fileRef = D00000000000000000000130; };
-D00000000000000000000131 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
-D00000000000000000000231 = { isa = PBXBuildFile; fileRef = D00000000000000000000131; };
-D00000000000000000000132 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stories.swift; sourceTree = "<group>"; };
-D00000000000000000000232 = { isa = PBXBuildFile; fileRef = D00000000000000000000132; };
-D00000000000000000000133 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stream.swift; sourceTree = "<group>"; };
-D00000000000000000000233 = { isa = PBXBuildFile; fileRef = D00000000000000000000133; };
-D00000000000000000000134 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
-D00000000000000000000234 = { isa = PBXBuildFile; fileRef = D00000000000000000000134; };
-D00000000000000000000135 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tray.swift; sourceTree = "<group>"; };
-D00000000000000000000235 = { isa = PBXBuildFile; fileRef = D00000000000000000000135; };
-D00000000000000000000136 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Weather.swift; sourceTree = "<group>"; };
-D00000000000000000000236 = { isa = PBXBuildFile; fileRef = D00000000000000000000136; };
-D00000000000000000000137 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
-D00000000000000000000237 = { isa = PBXBuildFile; fileRef = D00000000000000000000137; };
-D00000000000000000000001 = { isa = PBXProject; attributes = { BuildIndependentTargetsInParallel = YES; LastSwiftUpdateCheck = 1640; TargetAttributes = { D00000000000000000000002 = { CreatedOnToolsVersion = 16.4; ProvisioningStyle = Automatic; }; }; }; buildConfigurationList = D00000000000000000000010; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, "zh-Hans", Base); mainGroup = D00000000000000000000003; productRefGroup = D00000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (D00000000000000000000002, ); };
-D00000000000000000000002 = { isa = PBXNativeTarget; buildConfigurationList = D00000000000000000000011; buildPhases = (D00000000000000000000007, D00000000000000000000008, D00000000000000000000009, D00000000000000000000038, ); buildRules = (); dependencies = (); name = Life; productName = Life; productReference = D00000000000000000000006; productType = "com.apple.product-type.application"; };
-D00000000000000000000003 = { isa = PBXGroup; children = (D00000000000000000000004, D00000000000000000000018, D00000000000000000000005, D00000000000000000000037, ); sourceTree = "<group>"; };
-D00000000000000000000004 = { isa = PBXGroup; children = (D00000000000000000000100, D00000000000000000000101, D00000000000000000000102, D00000000000000000000103, D00000000000000000000104, D00000000000000000000105, D00000000000000000000106, D00000000000000000000107, D00000000000000000000108, D00000000000000000000109, D00000000000000000000110, D00000000000000000000111, D00000000000000000000112, D00000000000000000000113, D00000000000000000000114, D00000000000000000000115, D00000000000000000000116, D00000000000000000000117, D00000000000000000000118, D00000000000000000000119, D00000000000000000000120, D00000000000000000000121, D00000000000000000000122, D00000000000000000000123, D00000000000000000000124, D00000000000000000000125, D00000000000000000000126, D00000000000000000000127, D00000000000000000000128, D00000000000000000000129, D00000000000000000000130, D00000000000000000000131, D00000000000000000000132, D00000000000000000000133, D00000000000000000000134, D00000000000000000000135, D00000000000000000000136, D00000000000000000000137, ); path = Sources; sourceTree = "<group>"; };
-D00000000000000000000005 = { isa = PBXGroup; children = (D00000000000000000000006, ); name = Products; sourceTree = "<group>"; };
-D00000000000000000000006 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Life.app; sourceTree = BUILT_PRODUCTS_DIR; };
-D00000000000000000000018 = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-D00000000000000000000019 = { isa = PBXBuildFile; fileRef = D00000000000000000000018; };
-D00000000000000000000031 = { isa = PBXFileReference; lastKnownFileType = file; path = "Qwen.gguf"; sourceTree = "<group>"; };
-D00000000000000000000034 = { isa = PBXBuildFile; fileRef = D00000000000000000000031; };
-D00000000000000000000032 = { isa = PBXFileReference; lastKnownFileType = file; path = "Qwen-LICENSE.txt"; sourceTree = "<group>"; };
-D00000000000000000000035 = { isa = PBXBuildFile; fileRef = D00000000000000000000032; };
-D00000000000000000000033 = { isa = PBXFileReference; lastKnownFileType = file; path = "llama-LICENSE.txt"; sourceTree = "<group>"; };
-D00000000000000000000036 = { isa = PBXBuildFile; fileRef = D00000000000000000000033; };
-D00000000000000000000037 = { isa = PBXGroup; children = (D00000000000000000000031, D00000000000000000000032, D00000000000000000000033, ); path = Vendor; sourceTree = "<group>"; };
-D00000000000000000000038 = { isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = (); inputPaths = ("$(SRCROOT)/Vendor/llama.framework", ); outputPaths = ("$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/llama.framework", ); name = "Embed device model runtime"; runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "set -eu\nif [ \"$PLATFORM_NAME\" = iphoneos ]; then\n  DEST=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/llama.framework\"\n  mkdir -p \"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\n  /usr/bin/ditto \"$SRCROOT/Vendor/llama.framework\" \"$DEST\"\n  if [ \"${CODE_SIGNING_ALLOWED:-NO}\" != NO ] && [ -n \"${EXPANDED_CODE_SIGN_IDENTITY:-}\" ]; then\n    /usr/bin/codesign --force --sign \"$EXPANDED_CODE_SIGN_IDENTITY\" --timestamp=none \"$DEST\"\n  fi\nfi\n"; };
-D00000000000000000000007 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (D00000000000000000000200, D00000000000000000000201, D00000000000000000000202, D00000000000000000000203, D00000000000000000000204, D00000000000000000000205, D00000000000000000000206, D00000000000000000000207, D00000000000000000000208, D00000000000000000000209, D00000000000000000000210, D00000000000000000000211, D00000000000000000000212, D00000000000000000000213, D00000000000000000000214, D00000000000000000000215, D00000000000000000000216, D00000000000000000000217, D00000000000000000000218, D00000000000000000000219, D00000000000000000000220, D00000000000000000000221, D00000000000000000000222, D00000000000000000000223, D00000000000000000000224, D00000000000000000000225, D00000000000000000000226, D00000000000000000000227, D00000000000000000000228, D00000000000000000000229, D00000000000000000000230, D00000000000000000000231, D00000000000000000000232, D00000000000000000000233, D00000000000000000000234, D00000000000000000000235, D00000000000000000000236, D00000000000000000000237, ); runOnlyForDeploymentPostprocessing = 0; };
-D00000000000000000000008 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-D00000000000000000000009 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (D00000000000000000000019, D00000000000000000000034, D00000000000000000000035, D00000000000000000000036, ); runOnlyForDeploymentPostprocessing = 0; };
-D00000000000000000000010 = { isa = XCConfigurationList; buildConfigurations = (D00000000000000000000012, D00000000000000000000013, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-D00000000000000000000012 = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)"; ENABLE_TESTABILITY = YES; ONLY_ACTIVE_ARCH = YES; }; name = Debug; };
-D00000000000000000000013 = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; SWIFT_OPTIMIZATION_LEVEL = "-O"; VALIDATE_PRODUCT = YES; }; name = Release; };
-D00000000000000000000011 = { isa = XCConfigurationList; buildConfigurations = (D00000000000000000000014, D00000000000000000000015, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-D00000000000000000000014 = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = ("$(inherited)", "$(PROJECT_DIR)/Vendor"); "OTHER_LDFLAGS[sdk=iphoneos*]" = ("$(inherited)", "-framework", "llama"); SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) PROTOTYPE"; ENABLE_USER_SCRIPT_SANDBOXING = YES; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 5; ENABLE_PREVIEWS = YES; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait; MARKETING_VERSION = 0.5; PRODUCT_BUNDLE_IDENTIFIER = "local.jiayi.life.trial05.a289cc"; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; TARGETED_DEVICE_FAMILY = 1; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks"); }; name = Debug; };
-D00000000000000000000015 = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]" = ("$(inherited)", "$(PROJECT_DIR)/Vendor"); "OTHER_LDFLAGS[sdk=iphoneos*]" = ("$(inherited)", "-framework", "llama"); SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) PROTOTYPE"; ENABLE_USER_SCRIPT_SANDBOXING = YES; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 5; ENABLE_PREVIEWS = YES; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait; MARKETING_VERSION = 0.5; PRODUCT_BUNDLE_IDENTIFIER = "local.jiayi.life.trial05.a289cc"; PRODUCT_NAME = "$(TARGET_NAME)"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SUPPORTS_MACCATALYST = NO; TARGETED_DEVICE_FAMILY = 1; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks"); }; name = Release; };
-}; rootObject = D00000000000000000000001; }
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		D00000000000000000000019 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000018 /* Assets.xcassets */; };
+		D00000000000000000000200 /* Atlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000100 /* Atlas.swift */; };
+		D00000000000000000000201 /* Cabinet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000101 /* Cabinet.swift */; };
+		D00000000000000000000202 /* Circle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000102 /* Circle.swift */; };
+		D00000000000000000000203 /* CollectionIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000103 /* CollectionIndex.swift */; };
+		D00000000000000000000204 /* Companion.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000104 /* Companion.swift */; };
+		D00000000000000000000205 /* Connections.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000105 /* Connections.swift */; };
+		D00000000000000000000206 /* Conversation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000106 /* Conversation.swift */; };
+		D00000000000000000000207 /* ConversationStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000107 /* ConversationStyle.swift */; };
+		D00000000000000000000208 /* Database.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000108 /* Database.swift */; };
+		D00000000000000000000209 /* Dialogue.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000109 /* Dialogue.swift */; };
+		D00000000000000000000210 /* Dock.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000110 /* Dock.swift */; };
+		D00000000000000000000211 /* Domains.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000111 /* Domains.swift */; };
+		D00000000000000000000212 /* Encounters.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000112 /* Encounters.swift */; };
+		D00000000000000000000213 /* Files.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000113 /* Files.swift */; };
+		D00000000000000000000214 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000114 /* Inbox.swift */; };
+		D00000000000000000000215 /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000115 /* Intents.swift */; };
+		D00000000000000000000216 /* Master.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000116 /* Master.swift */; };
+		D00000000000000000000217 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000117 /* Model.swift */; };
+		D00000000000000000000218 /* Pages.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000118 /* Pages.swift */; };
+		D00000000000000000000219 /* Paper.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000119 /* Paper.swift */; };
+		D00000000000000000000220 /* Planner.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000120 /* Planner.swift */; };
+		D00000000000000000000221 /* Portal.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000121 /* Portal.swift */; };
+		D00000000000000000000222 /* Projects.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000122 /* Projects.swift */; };
+		D00000000000000000000223 /* Requests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000123 /* Requests.swift */; };
+		D00000000000000000000224 /* Rhythm.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000124 /* Rhythm.swift */; };
+		D00000000000000000000225 /* Routine.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000125 /* Routine.swift */; };
+		D00000000000000000000226 /* Services.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000126 /* Services.swift */; };
+		D00000000000000000000227 /* Shell.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000127 /* Shell.swift */; };
+		D00000000000000000000228 /* ShortWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000128 /* ShortWords.swift */; };
+		D00000000000000000000229 /* Social.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000129 /* Social.swift */; };
+		D00000000000000000000230 /* SocialIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000130 /* SocialIntents.swift */; };
+		D00000000000000000000231 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000131 /* Store.swift */; };
+		D00000000000000000000232 /* Stories.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000132 /* Stories.swift */; };
+		D00000000000000000000233 /* Stream.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000133 /* Stream.swift */; };
+		D00000000000000000000234 /* Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000134 /* Studio.swift */; };
+		D00000000000000000000235 /* Tray.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000135 /* Tray.swift */; };
+		D00000000000000000000236 /* Weather.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000136 /* Weather.swift */; };
+		D00000000000000000000237 /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000137 /* Workspace.swift */; };
+		D00000000000000000000270 /* AtlasQuery.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000170 /* AtlasQuery.swift */; };
+		D00000000000000000000271 /* AtlasLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000171 /* AtlasLanguage.swift */; };
+		D00000000000000000000272 /* AtlasReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000172 /* AtlasReport.swift */; };
+		D00000000000000000000273 /* AtlasClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000173 /* AtlasClassifier.swift */; };
+		D00000000000000000000277 /* CloudContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000177 /* CloudContext.swift */; };
+		D00000000000000000000278 /* Company.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000178 /* Company.swift */; };
+		D00000000000000000000279 /* MasterConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000179 /* MasterConnection.swift */; };
+		D00000000000000000000280 /* MetricsHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000180 /* MetricsHome.swift */; };
+		D00000000000000000000281 /* PersonalLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000181 /* PersonalLibrary.swift */; };
+		D00000000000000000000282 /* LedgerHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000182 /* LedgerHome.swift */; };
+		D00000000000000000000283 /* WalletHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000183 /* WalletHome.swift */; };
+		D00000000000000000000284 /* FriendsAndProjects.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000184 /* FriendsAndProjects.swift */; };
+		D00000000000000000000285 /* DailyTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000185 /* DailyTools.swift */; };
+		D00000000000000000000286 /* NotebookTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000186 /* NotebookTools.swift */; };
+		D00000000000000000000287 /* PortalExamples.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000187 /* PortalExamples.swift */; };
+		D00000000000000000000288 /* PortalChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000188 /* PortalChat.swift */; };
+		D00000000000000000000294 /* ConversationBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000194 /* ConversationBridge.swift */; };
+		D00000000000000000000297 /* KnowledgeHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000197 /* KnowledgeHome.swift */; };
+		D00000000000000000000296 /* DataControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000196 /* DataControl.swift */; };
+		D00000000000000000000295 /* Knowledge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000195 /* Knowledge.swift */; };
+		D00000000000000000000293 /* LocalReadings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000193 /* LocalReadings.swift */; };
+		D00000000000000000000292 /* PlanFollowup.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000192 /* PlanFollowup.swift */; };
+		D00000000000000000000291 /* ChatTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000191 /* ChatTools.swift */; };
+		D00000000000000000000290 /* SkillActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000190 /* SkillActions.swift */; };
+		D00000000000000000000289 /* LifeSkills.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000189 /* LifeSkills.swift */; };
+		D00000000000000000000274 /* ChatFiling.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000174 /* ChatFiling.swift */; };
+		D00000000000000000000275 /* ChatUnderstanding.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000175 /* ChatUnderstanding.swift */; };
+		D00000000000000000000276 /* ChatMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000176 /* ChatMarks.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		D00000000000000000000006 /* Life.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Life.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D00000000000000000000018 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D00000000000000000000100 /* Atlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Atlas.swift; sourceTree = "<group>"; };
+		D00000000000000000000101 /* Cabinet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cabinet.swift; sourceTree = "<group>"; };
+		D00000000000000000000102 /* Circle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Circle.swift; sourceTree = "<group>"; };
+		D00000000000000000000103 /* CollectionIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionIndex.swift; sourceTree = "<group>"; };
+		D00000000000000000000104 /* Companion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Companion.swift; sourceTree = "<group>"; };
+		D00000000000000000000105 /* Connections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Connections.swift; sourceTree = "<group>"; };
+		D00000000000000000000106 /* Conversation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Conversation.swift; sourceTree = "<group>"; };
+		D00000000000000000000107 /* ConversationStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationStyle.swift; sourceTree = "<group>"; };
+		D00000000000000000000108 /* Database.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Database.swift; sourceTree = "<group>"; };
+		D00000000000000000000109 /* Dialogue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dialogue.swift; sourceTree = "<group>"; };
+		D00000000000000000000110 /* Dock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dock.swift; sourceTree = "<group>"; };
+		D00000000000000000000111 /* Domains.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Domains.swift; sourceTree = "<group>"; };
+		D00000000000000000000112 /* Encounters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Encounters.swift; sourceTree = "<group>"; };
+		D00000000000000000000113 /* Files.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Files.swift; sourceTree = "<group>"; };
+		D00000000000000000000114 /* Inbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inbox.swift; sourceTree = "<group>"; };
+		D00000000000000000000115 /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
+		D00000000000000000000116 /* Master.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Master.swift; sourceTree = "<group>"; };
+		D00000000000000000000117 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Model.swift; sourceTree = "<group>"; };
+		D00000000000000000000118 /* Pages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pages.swift; sourceTree = "<group>"; };
+		D00000000000000000000119 /* Paper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Paper.swift; sourceTree = "<group>"; };
+		D00000000000000000000120 /* Planner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Planner.swift; sourceTree = "<group>"; };
+		D00000000000000000000121 /* Portal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Portal.swift; sourceTree = "<group>"; };
+		D00000000000000000000122 /* Projects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Projects.swift; sourceTree = "<group>"; };
+		D00000000000000000000123 /* Requests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Requests.swift; sourceTree = "<group>"; };
+		D00000000000000000000124 /* Rhythm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rhythm.swift; sourceTree = "<group>"; };
+		D00000000000000000000125 /* Routine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Routine.swift; sourceTree = "<group>"; };
+		D00000000000000000000126 /* Services.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Services.swift; sourceTree = "<group>"; };
+		D00000000000000000000127 /* Shell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shell.swift; sourceTree = "<group>"; };
+		D00000000000000000000128 /* ShortWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortWords.swift; sourceTree = "<group>"; };
+		D00000000000000000000129 /* Social.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Social.swift; sourceTree = "<group>"; };
+		D00000000000000000000130 /* SocialIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocialIntents.swift; sourceTree = "<group>"; };
+		D00000000000000000000131 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		D00000000000000000000132 /* Stories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stories.swift; sourceTree = "<group>"; };
+		D00000000000000000000133 /* Stream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stream.swift; sourceTree = "<group>"; };
+		D00000000000000000000134 /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
+		D00000000000000000000135 /* Tray.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tray.swift; sourceTree = "<group>"; };
+		D00000000000000000000136 /* Weather.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Weather.swift; sourceTree = "<group>"; };
+		D00000000000000000000137 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
+		D00000000000000000000170 /* AtlasQuery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AtlasQuery.swift; sourceTree = "<group>"; };
+		D00000000000000000000171 /* AtlasLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AtlasLanguage.swift; sourceTree = "<group>"; };
+		D00000000000000000000172 /* AtlasReport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AtlasReport.swift; sourceTree = "<group>"; };
+		D00000000000000000000173 /* AtlasClassifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AtlasClassifier.swift; sourceTree = "<group>"; };
+		D00000000000000000000177 /* CloudContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudContext.swift; sourceTree = "<group>"; };
+		D00000000000000000000178 /* Company.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Company.swift; sourceTree = "<group>"; };
+		D00000000000000000000179 /* MasterConnection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MasterConnection.swift; sourceTree = "<group>"; };
+		D00000000000000000000180 /* MetricsHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricsHome.swift; sourceTree = "<group>"; };
+		D00000000000000000000181 /* PersonalLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonalLibrary.swift; sourceTree = "<group>"; };
+		D00000000000000000000182 /* LedgerHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LedgerHome.swift; sourceTree = "<group>"; };
+		D00000000000000000000183 /* WalletHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletHome.swift; sourceTree = "<group>"; };
+		D00000000000000000000184 /* FriendsAndProjects.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsAndProjects.swift; sourceTree = "<group>"; };
+		D00000000000000000000185 /* DailyTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyTools.swift; sourceTree = "<group>"; };
+		D00000000000000000000186 /* NotebookTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookTools.swift; sourceTree = "<group>"; };
+		D00000000000000000000187 /* PortalExamples.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortalExamples.swift; sourceTree = "<group>"; };
+		D00000000000000000000188 /* PortalChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortalChat.swift; sourceTree = "<group>"; };
+		D00000000000000000000194 /* ConversationBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationBridge.swift; sourceTree = "<group>"; };
+		D00000000000000000000197 /* KnowledgeHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeHome.swift; sourceTree = "<group>"; };
+		D00000000000000000000196 /* DataControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataControl.swift; sourceTree = "<group>"; };
+		D00000000000000000000195 /* Knowledge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Knowledge.swift; sourceTree = "<group>"; };
+		D00000000000000000000193 /* LocalReadings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalReadings.swift; sourceTree = "<group>"; };
+		D00000000000000000000192 /* PlanFollowup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanFollowup.swift; sourceTree = "<group>"; };
+		D00000000000000000000191 /* ChatTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatTools.swift; sourceTree = "<group>"; };
+		D00000000000000000000190 /* SkillActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkillActions.swift; sourceTree = "<group>"; };
+		D00000000000000000000189 /* LifeSkills.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeSkills.swift; sourceTree = "<group>"; };
+		D00000000000000000000174 /* ChatFiling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatFiling.swift; sourceTree = "<group>"; };
+		D00000000000000000000175 /* ChatUnderstanding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatUnderstanding.swift; sourceTree = "<group>"; };
+		D00000000000000000000176 /* ChatMarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMarks.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D00000000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		D00000000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				D00000000000000000000004 /* Sources */,
+				D00000000000000000000018 /* Assets.xcassets */,
+				D00000000000000000000005 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D00000000000000000000004 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				D00000000000000000000170 /* AtlasQuery.swift */,
+				D00000000000000000000171 /* AtlasLanguage.swift */,
+				D00000000000000000000172 /* AtlasReport.swift */,
+				D00000000000000000000173 /* AtlasClassifier.swift */,
+				D00000000000000000000177 /* CloudContext.swift */,
+				D00000000000000000000178 /* Company.swift */,
+				D00000000000000000000179 /* MasterConnection.swift */,
+				D00000000000000000000180 /* MetricsHome.swift */,
+				D00000000000000000000181 /* PersonalLibrary.swift */,
+				D00000000000000000000182 /* LedgerHome.swift */,
+				D00000000000000000000183 /* WalletHome.swift */,
+				D00000000000000000000184 /* FriendsAndProjects.swift */,
+				D00000000000000000000185 /* DailyTools.swift */,
+				D00000000000000000000186 /* NotebookTools.swift */,
+				D00000000000000000000187 /* PortalExamples.swift */,
+				D00000000000000000000188 /* PortalChat.swift */,
+				D00000000000000000000194 /* ConversationBridge.swift */,
+				D00000000000000000000197 /* KnowledgeHome.swift */,
+				D00000000000000000000196 /* DataControl.swift */,
+				D00000000000000000000195 /* Knowledge.swift */,
+				D00000000000000000000193 /* LocalReadings.swift */,
+				D00000000000000000000192 /* PlanFollowup.swift */,
+				D00000000000000000000191 /* ChatTools.swift */,
+				D00000000000000000000190 /* SkillActions.swift */,
+				D00000000000000000000189 /* LifeSkills.swift */,
+				D00000000000000000000174 /* ChatFiling.swift */,
+				D00000000000000000000175 /* ChatUnderstanding.swift */,
+				D00000000000000000000176 /* ChatMarks.swift */,
+				D00000000000000000000100 /* Atlas.swift */,
+				D00000000000000000000101 /* Cabinet.swift */,
+				D00000000000000000000102 /* Circle.swift */,
+				D00000000000000000000103 /* CollectionIndex.swift */,
+				D00000000000000000000104 /* Companion.swift */,
+				D00000000000000000000105 /* Connections.swift */,
+				D00000000000000000000106 /* Conversation.swift */,
+				D00000000000000000000107 /* ConversationStyle.swift */,
+				D00000000000000000000108 /* Database.swift */,
+				D00000000000000000000109 /* Dialogue.swift */,
+				D00000000000000000000110 /* Dock.swift */,
+				D00000000000000000000111 /* Domains.swift */,
+				D00000000000000000000112 /* Encounters.swift */,
+				D00000000000000000000113 /* Files.swift */,
+				D00000000000000000000114 /* Inbox.swift */,
+				D00000000000000000000115 /* Intents.swift */,
+				D00000000000000000000116 /* Master.swift */,
+				D00000000000000000000117 /* Model.swift */,
+				D00000000000000000000118 /* Pages.swift */,
+				D00000000000000000000119 /* Paper.swift */,
+				D00000000000000000000120 /* Planner.swift */,
+				D00000000000000000000121 /* Portal.swift */,
+				D00000000000000000000122 /* Projects.swift */,
+				D00000000000000000000123 /* Requests.swift */,
+				D00000000000000000000124 /* Rhythm.swift */,
+				D00000000000000000000125 /* Routine.swift */,
+				D00000000000000000000126 /* Services.swift */,
+				D00000000000000000000127 /* Shell.swift */,
+				D00000000000000000000128 /* ShortWords.swift */,
+				D00000000000000000000129 /* Social.swift */,
+				D00000000000000000000130 /* SocialIntents.swift */,
+				D00000000000000000000131 /* Store.swift */,
+				D00000000000000000000132 /* Stories.swift */,
+				D00000000000000000000133 /* Stream.swift */,
+				D00000000000000000000134 /* Studio.swift */,
+				D00000000000000000000135 /* Tray.swift */,
+				D00000000000000000000136 /* Weather.swift */,
+				D00000000000000000000137 /* Workspace.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		D00000000000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D00000000000000000000006 /* Life.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		D00000000000000000000002 /* Life */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D00000000000000000000011 /* Build configuration list for PBXNativeTarget "Life" */;
+			buildPhases = (
+				D00000000000000000000007 /* Sources */,
+				D00000000000000000000008 /* Frameworks */,
+				D00000000000000000000009 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Life;
+			productName = Life;
+			productReference = D00000000000000000000006 /* Life.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D00000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 1640;
+				TargetAttributes = {
+					D00000000000000000000002 = {
+						CreatedOnToolsVersion = 16.4;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = D00000000000000000000010 /* Build configuration list for PBXProject "Life" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				"zh-Hans",
+				Base,
+			);
+			mainGroup = D00000000000000000000003;
+			productRefGroup = D00000000000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D00000000000000000000002 /* Life */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D00000000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D00000000000000000000019 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+
+
+/* Begin PBXSourcesBuildPhase section */
+		D00000000000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D00000000000000000000270 /* AtlasQuery.swift in Sources */,
+				D00000000000000000000271 /* AtlasLanguage.swift in Sources */,
+				D00000000000000000000272 /* AtlasReport.swift in Sources */,
+				D00000000000000000000273 /* AtlasClassifier.swift in Sources */,
+				D00000000000000000000277 /* CloudContext.swift in Sources */,
+				D00000000000000000000278 /* Company.swift in Sources */,
+				D00000000000000000000279 /* MasterConnection.swift in Sources */,
+				D00000000000000000000280 /* MetricsHome.swift in Sources */,
+				D00000000000000000000281 /* PersonalLibrary.swift in Sources */,
+				D00000000000000000000282 /* LedgerHome.swift in Sources */,
+				D00000000000000000000283 /* WalletHome.swift in Sources */,
+				D00000000000000000000284 /* FriendsAndProjects.swift in Sources */,
+				D00000000000000000000285 /* DailyTools.swift in Sources */,
+				D00000000000000000000286 /* NotebookTools.swift in Sources */,
+				D00000000000000000000287 /* PortalExamples.swift in Sources */,
+				D00000000000000000000288 /* PortalChat.swift in Sources */,
+				D00000000000000000000294 /* ConversationBridge.swift in Sources */,
+				D00000000000000000000297 /* KnowledgeHome.swift in Sources */,
+				D00000000000000000000296 /* DataControl.swift in Sources */,
+				D00000000000000000000295 /* Knowledge.swift in Sources */,
+				D00000000000000000000293 /* LocalReadings.swift in Sources */,
+				D00000000000000000000292 /* PlanFollowup.swift in Sources */,
+				D00000000000000000000291 /* ChatTools.swift in Sources */,
+				D00000000000000000000290 /* SkillActions.swift in Sources */,
+				D00000000000000000000289 /* LifeSkills.swift in Sources */,
+				D00000000000000000000274 /* ChatFiling.swift in Sources */,
+				D00000000000000000000275 /* ChatUnderstanding.swift in Sources */,
+				D00000000000000000000276 /* ChatMarks.swift in Sources */,
+				D00000000000000000000200 /* Atlas.swift in Sources */,
+				D00000000000000000000201 /* Cabinet.swift in Sources */,
+				D00000000000000000000202 /* Circle.swift in Sources */,
+				D00000000000000000000203 /* CollectionIndex.swift in Sources */,
+				D00000000000000000000204 /* Companion.swift in Sources */,
+				D00000000000000000000205 /* Connections.swift in Sources */,
+				D00000000000000000000206 /* Conversation.swift in Sources */,
+				D00000000000000000000207 /* ConversationStyle.swift in Sources */,
+				D00000000000000000000208 /* Database.swift in Sources */,
+				D00000000000000000000209 /* Dialogue.swift in Sources */,
+				D00000000000000000000210 /* Dock.swift in Sources */,
+				D00000000000000000000211 /* Domains.swift in Sources */,
+				D00000000000000000000212 /* Encounters.swift in Sources */,
+				D00000000000000000000213 /* Files.swift in Sources */,
+				D00000000000000000000214 /* Inbox.swift in Sources */,
+				D00000000000000000000215 /* Intents.swift in Sources */,
+				D00000000000000000000216 /* Master.swift in Sources */,
+				D00000000000000000000217 /* Model.swift in Sources */,
+				D00000000000000000000218 /* Pages.swift in Sources */,
+				D00000000000000000000219 /* Paper.swift in Sources */,
+				D00000000000000000000220 /* Planner.swift in Sources */,
+				D00000000000000000000221 /* Portal.swift in Sources */,
+				D00000000000000000000222 /* Projects.swift in Sources */,
+				D00000000000000000000223 /* Requests.swift in Sources */,
+				D00000000000000000000224 /* Rhythm.swift in Sources */,
+				D00000000000000000000225 /* Routine.swift in Sources */,
+				D00000000000000000000226 /* Services.swift in Sources */,
+				D00000000000000000000227 /* Shell.swift in Sources */,
+				D00000000000000000000228 /* ShortWords.swift in Sources */,
+				D00000000000000000000229 /* Social.swift in Sources */,
+				D00000000000000000000230 /* SocialIntents.swift in Sources */,
+				D00000000000000000000231 /* Store.swift in Sources */,
+				D00000000000000000000232 /* Stories.swift in Sources */,
+				D00000000000000000000233 /* Stream.swift in Sources */,
+				D00000000000000000000234 /* Studio.swift in Sources */,
+				D00000000000000000000235 /* Tray.swift in Sources */,
+				D00000000000000000000236 /* Weather.swift in Sources */,
+				D00000000000000000000237 /* Workspace.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		D00000000000000000000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_TESTABILITY = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D00000000000000000000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		D00000000000000000000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 20;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.6.1;
+				PRODUCT_BUNDLE_IDENTIFIER = local.jiayi.life.trial05.a289cc;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) PROTOTYPE";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		D00000000000000000000015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 20;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.6.1;
+				PRODUCT_BUNDLE_IDENTIFIER = local.jiayi.life.trial05.a289cc;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) PROTOTYPE";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		D00000000000000000000010 /* Build configuration list for PBXProject "Life" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D00000000000000000000012 /* Debug */,
+				D00000000000000000000013 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D00000000000000000000011 /* Build configuration list for PBXNativeTarget "Life" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D00000000000000000000014 /* Debug */,
+				D00000000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = D00000000000000000000001 /* Project object */;
+}
